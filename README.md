@@ -8,8 +8,6 @@ An offline pharmacy checkout for Windows and Linux. Scan medicines, print bills,
 
 ![Captioned practice-shop tour covering setup, shift opening, stock receiving, checkout, customer dues, returns, reports, staff, and recovery](docs/images/practice-counter-tour.gif)
 
-48-second practice-shop tour · [View a still screenshot of checkout](docs/images/windows-practice-checkout.png)
-
 ## Install
 
 - **Windows 10 or 11, x64.** Open the downloaded Setup file, then launch Pharma Khaato from Start. The 2.5.1 installer is unsigned.
