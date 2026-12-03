@@ -257,6 +257,23 @@ def reset_thread_connections():
             _THREAD_LOCAL.sqlite_path = None
 
 
+_SLOW_TRANSACTION_MS = bounded_setting("PHARMA_KHAATO_SLOW_TRANSACTION_MS", 500, 50, 60000)
+
+
+def _report_slow_transaction(started):
+    """Log transactions that held the shared lock long enough to stall counters.
+
+    Every counter's sale waits for this lock, so a slow query anywhere shows
+    up as a slow till. The log names the caller so support can find it.
+    """
+    elapsed_ms = (time.monotonic() - started) * 1000
+    if elapsed_ms < _SLOW_TRANSACTION_MS:
+        return
+    caller = sys._getframe(3)  # _report <- get_db <- contextlib.__exit__ <- caller
+    logger.warning("Shop database was held for %.0f ms by %s (%s:%d); other counters waited.",
+                   elapsed_ms, caller.f_code.co_name, os.path.basename(caller.f_code.co_filename), caller.f_lineno)
+
+
 @contextmanager
 def get_db(immediate=False):
     """Own one transaction; nested helpers never commit their caller's writes.
@@ -267,6 +284,8 @@ def get_db(immediate=False):
     with _DB_GATE:
         conn = get_conn()
         cur = conn.cursor()
+        started = time.monotonic()
+        nested = True  # until known, never report a caller's transaction as ours
         try:
             nested = conn.raw_conn.in_transaction
             savepoint = f"pk_nested_{time.monotonic_ns()}"
@@ -289,3 +308,5 @@ def get_db(immediate=False):
                 raise
         finally:
             cur.close()
+            if not nested:
+                _report_slow_transaction(started)
