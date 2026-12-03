@@ -89,8 +89,14 @@ def search_sellable_products(term):
     query = _fts_query(raw)
     with get_db() as (_conn, cur):
         if query:
-            cur.execute("SELECT " + _COLUMNS + " FROM " + _FROM +
-                        "JOIN product_fts f ON p.id=CAST(f.product_id AS INTEGER) "
+            # CROSS JOIN fixes the join order: match the text index once, then
+            # look up each product and its batches. Letting SQLite start from
+            # the batches re-ran the text search per batch, which took 5-54 s
+            # per search with 10,000 products.
+            cur.execute("SELECT " + _COLUMNS + " FROM product_fts f "
+                        "CROSS JOIN Products p ON p.id=CAST(f.product_id AS INTEGER) "
+                        "CROSS JOIN Batch b ON b.product_id=p.id AND b.quantity>0 "
+                        "AND b.expiry_date>=%s AND b.stock_status='SELLABLE' "
                         "WHERE product_fts MATCH %s AND p.is_active=1 "
                         "ORDER BY bm25(product_fts),p.product_name,b.expiry_date,b.id LIMIT %s",
                         (today,query,_MAX_RESULTS))
