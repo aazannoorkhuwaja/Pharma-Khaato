@@ -56,13 +56,9 @@ def _canonical_tender(value: str) -> str:
 
 
 def _active_cash_session(cur, employee_id: int, terminal_id="local") -> int | None:
-    cur.execute(
-        "SELECT id FROM Cash_Register_Session "
-        "WHERE employee_id = %s AND terminal_id = %s AND status = 'OPEN' ORDER BY id DESC LIMIT 1",
-        (employee_id, terminal_id or "local"),
-    )
-    row = cur.fetchone()
-    return int(row[0]) if row else None
+    """The drawer on this counter that pays the refund (see counter_cash_session)."""
+    from core.cash_session_service import counter_cash_session
+    return counter_cash_session(cur, employee_id, terminal_id)
 
 
 def _sale_header(cur, purchase_id: int):
@@ -203,9 +199,11 @@ def _allocate_credit_repayment_refunds(
                 cash_session_id = _active_cash_session(cur, employee_id, terminal_id)
             if cash_session_id is None:
                 raise ValueError(
-                    "Start a cash shift before refunding a credit payment that was originally paid in cash."
+                    "Open a cash shift on this counter before refunding a credit payment that was originally paid in cash."
                 )
             session_id = cash_session_id
+            from core.cash_session_service import require_drawer_cash
+            require_drawer_cash(cur, session_id, refund_amount)
             cur.execute(
                 "INSERT INTO Cash_Movement "
                 "(session_id, employee_id, movement_type, amount, reason, created_at) "
@@ -457,7 +455,9 @@ def process_return(
             elif original_tender == "Cash":
                 return_session_id = _active_cash_session(cur, employee_id, terminal_id)
                 if return_session_id is None:
-                    raise ValueError("Start a cash shift before paying a cash refund.")
+                    raise ValueError("Open a cash shift on this counter before paying a cash refund.")
+                from core.cash_session_service import require_drawer_cash
+                require_drawer_cash(cur, return_session_id, refund_total)
                 cur.execute(
                     "INSERT INTO Cash_Movement "
                     "(session_id, employee_id, movement_type, amount, reason, created_at) "

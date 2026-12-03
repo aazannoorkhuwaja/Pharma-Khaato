@@ -110,6 +110,8 @@ def record_cash_movement(session_id, employee_id, movement_type, amount, reason=
                 raise ValueError("This cash shift is not open.")
             if int(sess[0]) != employee_id or sess[2] != _terminal(terminal_id):
                 raise ValueError("This cash shift belongs to another staff member or counter.")
+            if movement_type in ("CASH_OUT", "REFUND"):
+                require_drawer_cash(cur, session_id, dec_amt)
             now_str = business_now().strftime("%Y-%m-%d %H:%M:%S")
             cur.execute(
                 "INSERT INTO Cash_Movement (session_id, employee_id, movement_type, amount, reason, created_at) "
@@ -142,6 +144,40 @@ def _session_summary(cur, session_id):
     return {"session_id":int(session_id),"status":row[1],"opening_cash":float(opening),"cash_sales":float(sales),
             "cash_credit_collections":float(collections),"cash_in":float(cash_in),"cash_out":float(cash_out),
             "refunds":float(refunds),"expected_cash":float(opening+sales+collections+cash_in-cash_out-refunds)}
+
+
+def counter_cash_session(cur, employee_id, terminal_id=None):
+    """Return the open shift whose drawer pays or receives this cash, or None.
+
+    The staff member's own open shift on this counter comes first. Otherwise
+    the counter's open shift is used, so a pharmacist or owner can refund,
+    correct or collect at a cashier's till without closing that cashier's
+    shift; one counter only ever has one open shift. Callers still record the
+    acting staff member on every cash entry. Sales always need the seller's
+    own shift and do not use this helper.
+    """
+    terminal = _terminal(terminal_id)
+    cur.execute("SELECT id FROM Cash_Register_Session WHERE employee_id=%s AND terminal_id=%s AND status='OPEN' "
+                "ORDER BY id DESC LIMIT 1", (int(employee_id), terminal))
+    row = cur.fetchone()
+    if not row:
+        cur.execute("SELECT id FROM Cash_Register_Session WHERE terminal_id=%s AND status='OPEN' ORDER BY id DESC LIMIT 1",
+                    (terminal,))
+        row = cur.fetchone()
+    return int(row[0]) if row else None
+
+
+def require_drawer_cash(cur, session_id, amount):
+    """Refuse to pay out more cash than the shift expects in its drawer.
+
+    A negative expected balance would hide a real shortage until the shift
+    closes, so every cash-out path checks this inside its own transaction.
+    """
+    in_drawer = _money(_session_summary(cur, session_id)["expected_cash"])
+    if _money(amount) > in_drawer:
+        raise ValueError(
+            f"Only Rs.{max(in_drawer, Decimal('0.00')):.2f} should be in this counter's drawer. "
+            "Enter a smaller amount, or record the cash added to the drawer first.")
 
 
 def get_session_cash_summary(session_id):

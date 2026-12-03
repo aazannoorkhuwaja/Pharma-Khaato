@@ -60,13 +60,10 @@ def _payment(cur,supplier_id,minor,method,employee_id,terminal_id,note,invoice_i
     session_id=None
     now=business_now().isoformat(timespec='seconds')
     if method=='Cash from drawer':
-        cur.execute("SELECT id FROM Cash_Register_Session WHERE employee_id=%s AND terminal_id=%s AND status='OPEN'",
-                    (employee_id,terminal_id or 'local'))
-        row=cur.fetchone()
-        if not row:
-            raise ValueError('Start a cash shift before paying a supplier from this drawer.')
-        session_id=int(row[0])
-        from core.cash_session_service import _session_summary
+        from core.cash_session_service import counter_cash_session,_session_summary
+        session_id=counter_cash_session(cur,employee_id,terminal_id)
+        if session_id is None:
+            raise ValueError('Open a cash shift on this counter before paying a supplier from this drawer.')
         if _minor(_session_summary(cur,session_id)['expected_cash']) < minor:
             raise ValueError('The recorded drawer cash is too low. Add the physical cash first or choose Outside drawer.')
         cur.execute("INSERT INTO Cash_Movement(session_id,employee_id,movement_type,amount,reason,created_at) VALUES(%s,%s,'CASH_OUT',%s,%s,%s)",

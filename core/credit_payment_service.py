@@ -30,11 +30,11 @@ def _token(value):
 
 
 def _cash_session(cur,employee_id,terminal_id=None):
-    cur.execute("SELECT id FROM Cash_Register_Session WHERE employee_id=%s AND status='OPEN' AND terminal_id=%s ORDER BY id DESC LIMIT 1",(employee_id,terminal_id or 'local'))
-    row=cur.fetchone()
-    if not row:
-        raise ValueError('Start a cash shift before accepting or reversing a cash payment.')
-    return int(row[0])
+    from core.cash_session_service import counter_cash_session
+    session_id=counter_cash_session(cur,employee_id,terminal_id)
+    if session_id is None:
+        raise ValueError('Open a cash shift on this counter before accepting or reversing a cash payment.')
+    return session_id
 
 
 def _audit(cur,employee_id,action,details,now):
@@ -169,6 +169,8 @@ def reverse_credit_payment(payment_id,employee_id,reason,*,operation_id=None,ter
             cur.execute('UPDATE Customer_Khatoo SET amount_paid=%s,amount_due=%s WHERE id=%s',
                         (float(_money(paid)-amount),float(_money(due)+amount),khatoo_id))
             if method=='Cash':
+                from core.cash_session_service import require_drawer_cash
+                require_drawer_cash(cur,session_id,amount)
                 cur.execute("INSERT INTO Cash_Movement(session_id,employee_id,movement_type,amount,reason,created_at) VALUES (%s,%s,'CASH_OUT',%s,%s,%s)",
                             (session_id,employee_id,float(amount),f'Credit payment correction #{reversal_id}: {reason}',now))
             _audit(cur,employee_id,'CUSTOMER_CREDIT_PAYMENT_REVERSED',f'Payment #{payment_id}; correction #{reversal_id}; Rs.{amount:.2f}; {reason}',now)
