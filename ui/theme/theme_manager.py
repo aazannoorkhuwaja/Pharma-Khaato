@@ -276,9 +276,12 @@ class ThemeManager:
             border-right: 1px solid {sidebar_hover};
         }}
         QScrollArea#sidebarScroll, QScrollArea#sidebarScroll > QWidget,
-        QWidget#sidebarBody {{
+        QWidget#sidebarBody, QWidget#sidebarFooter {{
             background: {sidebar_bg};
             border: none;
+        }}
+        QWidget#sidebarFooter {{
+            border-top: 1px solid {sidebar_hover};
         }}
         QLabel#sidebarBrand {{
             color: #FFFFFF;

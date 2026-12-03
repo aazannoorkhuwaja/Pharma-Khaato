@@ -25,6 +25,7 @@ from ui.widgets.pos_widgets import (
 )
 from ui.widgets.table_polish import polish_table
 from ui.theme.theme_manager import ThemeManager
+from ui.theme.layout import LayoutMetrics
 from ui.app.state.session_state import SessionState
 from ui.app.async_tasks import AsyncTaskRunner
 from controllers.pos_controller import POSController
@@ -301,6 +302,7 @@ class POSScreen(QWidget):
 
         summary_title = QLabel("Invoice Summary")
         summary_title.setObjectName("h2")
+        self.lbl_summary_title = summary_title
         summary_layout.addWidget(summary_title)
 
         customer_label = QLabel("Customer (optional):")
@@ -309,8 +311,14 @@ class POSScreen(QWidget):
         self.txt_customer.setPlaceholderText("For credit: search name or phone")
         self.txt_customer.setAccessibleName("Find customer")
         self.txt_customer.textChanged.connect(self.on_cust_text_changed)
+        self.lbl_customer_prompt = customer_label
         customer_layout.addWidget(customer_label)
-        customer_layout.addWidget(self.txt_customer)
+        # Field and Add button share a row whenever the card is wide enough,
+        # which keeps the card short and leaves more rows for the cart.
+        self.customer_entry_row = QBoxLayout(QBoxLayout.Direction.LeftToRight)
+        self.customer_entry_row.setSpacing(8)
+        self.customer_entry_row.addWidget(self.txt_customer, 1)
+        customer_layout.addLayout(self.customer_entry_row)
 
         self.cust_table = QTableWidget(0, 1)
         self.cust_table.setHorizontalHeaderLabels(["Customer · Phone / Area"])
@@ -329,7 +337,7 @@ class POSScreen(QWidget):
         self.btn_add_customer = QPushButton("Add Customer")
         self.btn_add_customer.setToolTip("Add a customer without leaving this sale")
         self.btn_add_customer.clicked.connect(self._quick_add_customer)
-        customer_layout.addWidget(self.btn_add_customer)
+        self.customer_entry_row.addWidget(self.btn_add_customer)
 
         self.lbl_cust_status = QLabel("Walk-in customer")
         self.lbl_cust_status.setWordWrap(True)
@@ -438,8 +446,18 @@ class POSScreen(QWidget):
 
         fin_layout.removeWidget(self.chk_exact_cash)
         fin_layout.removeItem(cash_row)
-        summary_layout.addWidget(self.chk_exact_cash)
-        summary_layout.addLayout(cash_row)
+        # Cash received sits with Total, Change and Complete Sale, outside the
+        # scrolling summary, so a cashier never scrolls to type the cash handed
+        # over on a short laptop screen.
+        self.cash_entry = QWidget()
+        self.cash_entry.setObjectName("cashEntry")
+        self.cash_entry_layout = QBoxLayout(QBoxLayout.Direction.LeftToRight, self.cash_entry)
+        self.cash_entry_layout.setContentsMargins(0, 0, 0, 0)
+        self.cash_entry_layout.setSpacing(8)
+        self.cash_entry_layout.addWidget(self.chk_exact_cash)
+        self.cash_entry_layout.addStretch(1)
+        self.cash_entry_layout.addLayout(cash_row)
+        self.spn_cash_received.setMinimumWidth(120)
         summary_layout.addWidget(fin_frame)
         self.lbl_checkout_state = QLabel()
         self.lbl_checkout_state.setWordWrap(True)
@@ -469,10 +487,14 @@ class POSScreen(QWidget):
         self.btn_clear.setToolTip("Clear the sale (Ctrl+Delete)")
         self.btn_clear.clicked.connect(self.on_clear_cart_requested)
 
+        right_layout.addWidget(self.cash_entry)
         right_layout.addWidget(self.lbl_total)
         right_layout.addWidget(self.lbl_change)
-        right_layout.addWidget(self.btn_checkout)
-        right_layout.addWidget(self.btn_clear)
+        self.checkout_row = QBoxLayout(QBoxLayout.Direction.BottomToTop)
+        self.checkout_row.setSpacing(8)
+        self.checkout_row.addWidget(self.btn_clear)
+        self.checkout_row.addWidget(self.btn_checkout, 1)
+        right_layout.addLayout(self.checkout_row)
 
         body = QHBoxLayout()
         body.setSpacing(10)
@@ -490,6 +512,8 @@ class POSScreen(QWidget):
         self._reference_wide = None
         self._reference_columns = None
         self._reference_compact_context = None
+        self._reference_short = False
+        self._cart_price_inline = None
 
         for button, name in ((self.btn_customer_focus, "customers"),
                              (self.btn_hold, "hold"), (self.btn_recall, "resume"),
@@ -521,6 +545,8 @@ class POSScreen(QWidget):
             self.btn_recall.setText("Resume" if compact else "Resume Sale (F6)")
             self.btn_customer_focus.setToolTip("Find customer (F2)")
         self._reflow_reference_layout()
+        # Child widths settle after this event; reflow once more with them.
+        QTimer.singleShot(0, self, self._reflow_reference_layout)
         super().resizeEvent(event)
 
     def _reflow_reference_layout(self):
@@ -536,11 +562,29 @@ class POSScreen(QWidget):
                 self._reference_summary_layout.insertWidget(0, self.customer_card)
             else:
                 self.context_row.insertWidget(0, self.customer_card, 2)
-        self.results_card.setVisible(not compact_context or bool(self.search_results_data))
+        short = self.height() < LayoutMetrics.POS_SHORT_HEIGHT or scale >= 1.25
+        self._reference_short = short
+        # On short screens an empty results card only takes rows from the cart.
+        self.results_card.setVisible(self._results_card_wanted())
+        self.lbl_customer_prompt.setVisible(not short)
+        self.lbl_summary_title.setVisible(not short)
+        self.customer_entry_row.setDirection(
+            QBoxLayout.Direction.LeftToRight if self.customer_card.width() >= 340
+            else QBoxLayout.Direction.TopToBottom)
+        panel_width = self._reference_right_card.width()
+        self.cash_entry_layout.setDirection(
+            QBoxLayout.Direction.LeftToRight if panel_width >= 330 else QBoxLayout.Direction.TopToBottom)
+        self.lbl_cash_received.setText("Cash received:" if panel_width >= 400 else "Received:")
+        # Short screens: Clear Sale sits beside Complete Sale instead of below it.
+        self.checkout_row.setDirection(
+            QBoxLayout.Direction.LeftToRight if short else QBoxLayout.Direction.BottomToTop)
+        self.btn_clear.setText("Clear" if short else "Clear Sale")
+        for button in self.payment_choice_buttons:
+            button.set_compact(short)
         wide = self.width() >= 1000 and self.height() >= 610 and scale <= 1.1
         self.search_toolbar.setDirection(QBoxLayout.Direction.LeftToRight if self.width() >= 950 else QBoxLayout.Direction.TopToBottom)
         self.context_row.setDirection(QBoxLayout.Direction.LeftToRight)
-        columns = 5 if self._reference_right_card.width() >= 380 and scale <= 1.1 else 2
+        columns = 5 if self._reference_right_card.width() >= 380 and scale <= 1.1 else 3
         if columns != self._reference_columns:
             self._reference_columns = columns
             for index, button in enumerate(self.payment_choice_buttons):
@@ -554,6 +598,20 @@ class POSScreen(QWidget):
         self.lbl_shortcuts.setText(
             "F1 Medicine · F2 Customer · F7 Cart · F12 Checkout" if wide else "F1 Search · F12 Sale"
         )
+        # A narrow cart gives its width to medicine names; the unit price then
+        # moves under the name instead of having its own column.
+        # Measured on the always-visible work area: the cart table itself is
+        # hidden while empty and reports a stale width.
+        price_inline = self.left_scroll.viewport().width() - 40 < 620
+        if price_inline != self._cart_price_inline:
+            self._cart_price_inline = price_inline
+            self.cart_table.setColumnHidden(2, price_inline)
+            if self.session.active_cart:
+                self.refresh_cart_display()
+
+    def _results_card_wanted(self):
+        searching = bool(self.search_results_data) or self.search_table.isVisibleTo(self)
+        return searching or not (self._reference_compact_context or self._reference_short)
 
     def _resize_cart_controls(self):
         self._reflow_reference_layout()
@@ -670,7 +728,8 @@ class POSScreen(QWidget):
         self.lbl_cash_received.setEnabled(is_cash)
         self.chk_exact_cash.setVisible(is_cash)
         self.spn_cash_received.setVisible(is_cash and not exact)
-        self.lbl_cash_received.setVisible(is_cash)
+        self.lbl_cash_received.setVisible(is_cash and not exact)
+        self.cash_entry.setVisible(is_cash)
         self.lbl_change.setVisible(is_cash)
         self.btn_add_customer.setVisible(True)
         if not is_cash and self.spn_cash_received.value() != 0.0:
@@ -828,7 +887,7 @@ class POSScreen(QWidget):
         self.search_table.setMaximumHeight(0)
         self.search_table.hide()
         self.lbl_result_empty.show()
-        self.results_card.setVisible(not self._reference_compact_context)
+        self.results_card.setVisible(self._results_card_wanted())
         if clear_feedback:
             self._set_search_feedback()
 
@@ -1015,8 +1074,15 @@ class POSScreen(QWidget):
         self.cart_table.setRowCount(len(self.session.active_cart))
 
         for row, item in enumerate(self.session.active_cart):
-            name_item = QTableWidgetItem(str(item["name"]) + (" · Lot " + str(item["lot_number"]) if item.get("lot_number") else "") + "\nExp: " + str(item.get("expiry_date") or "Review") + "  ·  Available: " + str(item.get("stock", "—")))
-            name_item.setToolTip(name_item.text())
+            details = []
+            if self._cart_price_inline:
+                details.append(f"Rs. {float(item['price']):.2f} each")
+            details.append("Exp " + str(item.get("expiry_date") or "Review"))
+            if item.get("lot_number"):
+                details.append("Lot " + str(item["lot_number"]))
+            details.append(f"{item.get('stock', '—')} available")
+            name_item = QTableWidgetItem(str(item["name"]) + "\n" + "  ·  ".join(details))
+            name_item.setToolTip(str(item["name"]) + "\n" + "\n".join(details))
             self.cart_table.setItem(row, 0, name_item)
             # Lot-specific rows are revalidated by the authoritative checkout.
             expiry_item = QTableWidgetItem(str(item.get("expiry_date") or "Review"))
@@ -1059,7 +1125,15 @@ class POSScreen(QWidget):
             for unit in units:
                 combo.addItem(str(unit["label"]), unit)
             selected = next((i for i, unit in enumerate(units) if unit["code"] == item.get("unit_code", "base")), 0)
-            combo.setMinimumWidth(max(94, combo.fontMetrics().horizontalAdvance(combo.itemText(selected)) + 64))
+            # Size the box to the chosen unit, not the longest one; the open
+            # list still shows every unit in full.
+            # Hint the box from the chosen unit's text (in the stylesheet's
+            # scaled font), not the longest unit, so names keep the width.
+            combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+            combo.setIconSize(QSize(0, 0))
+            combo.setMinimumContentsLength(max(4, min(12, len(combo.itemText(selected)))))
+            combo.view().setMinimumWidth(max(combo.fontMetrics().horizontalAdvance(combo.itemText(i))
+                                             for i in range(combo.count())) + 32)
             combo.setCurrentIndex(selected)
             combo.setEnabled(len(units) > 1 and not self.session.pending_checkout)
             combo.currentIndexChanged.connect(lambda _index, row=row, combo=combo: self._change_cart_unit(row, combo.currentData()))
@@ -1089,6 +1163,8 @@ class POSScreen(QWidget):
         from pricing_discounts import discount_amounts
         government, owner = discount_amounts(subtotal, self._government_rate, self._owner_rate)
         self.discount_breakdown.setText(f"Government ({self._government_rate:g}%): Rs. {government:.2f}   Owner ({self._owner_rate:g}%): Rs. {owner:.2f}")
+        # Shops without a standing discount should not read two zero lines on every sale.
+        self.discount_breakdown.setVisible(bool(self._government_rate or self._owner_rate))
         self.session.discount_amount = float(government + owner + Decimal(str(self.spn_discount.value())))
         net_total = self.session.get_cart_total()
 
