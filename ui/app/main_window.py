@@ -1,7 +1,6 @@
 """Pharma-Khaato responsive desktop application shell."""
 
 import os
-from datetime import datetime
 
 from PySide6.QtWidgets import (
     QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QPushButton,
@@ -20,6 +19,7 @@ from ui.theme.layout import LayoutMetrics
 from ui.app.state.session_state import SessionState
 from ui.ux_copy import NAV_ITEMS, NAV_BY_KEY, role_label
 from controllers.cash_session_controller import CashSessionController
+from controllers.shop_clock import shop_now, clock_zone_warning
 
 _CASH_CONTROLLER = CashSessionController()
 
@@ -286,7 +286,7 @@ class MainWindow(QMainWindow):
         self.update_clock()
 
     def update_clock(self):
-        now = datetime.now()
+        now = shop_now()
         self.lbl_header_clock.setText(now.strftime("%d %b %Y  •  %I:%M %p"))
         self.lbl_header_clock.setVisible(
             self.width() >= LayoutMetrics.SIDEBAR_FULL_AT
@@ -417,7 +417,10 @@ class MainWindow(QMainWindow):
             button.hide()
         if "pos" in allowed:
             self.on_nav_clicked("pos")
-        self.status_bar.showMessage(f"Signed in: {uname} • Ready")
+        zone_warning = clock_zone_warning()
+        self.lbl_header_clock.setToolTip("Shop time" + (f"\n{zone_warning}" if zone_warning else ""))
+        self.status_bar.showMessage(f"Signed in: {uname} • " + (
+            "This PC's time zone differs from shop time; dates follow shop time" if zone_warning else "Ready"))
 
     def on_logout(self, confirm_fn=None):
         uname = self.current_user.get("username", "") if isinstance(self.current_user, dict) else ""

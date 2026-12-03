@@ -18,6 +18,7 @@ from ui.widgets.toast import ToastType, show_toast
 from ui.widgets.table_polish import polish_table
 from ui.app.async_tasks import AsyncTaskRunner
 from controllers.reports_controller import ReportsController
+from controllers.shop_clock import shop_today
 
 _REPORTS_CONTROLLER = ReportsController()
 
@@ -41,7 +42,8 @@ class ReportsScreen(QWidget):
             "Review real sales, collections and stock risks before making decisions."
         )
         self.dt_picker = QDateEdit()
-        self.dt_picker.setDate(QDate.currentDate())
+        today = shop_today()
+        self.dt_picker.setDate(QDate(today.year, today.month, today.day))
         self.dt_picker.setCalendarPopup(True)
         self.dt_picker.setAccessibleName("Report date")
         self.dt_picker.dateChanged.connect(self._refresh_financials)
@@ -378,7 +380,7 @@ class ReportsScreen(QWidget):
         path, _ = QFileDialog.getSaveFileName(
             self,
             "Export Stock Report",
-            f"PharmaKhaato_Stock_{date.today()}.csv",
+            f"PharmaKhaato_Stock_{shop_today()}.csv",
             "CSV Files (*.csv)",
         )
         if not path:

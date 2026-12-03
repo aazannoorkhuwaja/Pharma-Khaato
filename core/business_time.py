@@ -27,3 +27,26 @@ def business_now():
 
 def business_date():
     return business_now().date()
+
+
+def _utc_offset_label(moment):
+    minutes = int(moment.utcoffset().total_seconds() // 60)
+    sign = "+" if minutes >= 0 else "-"
+    hours, rest = divmod(abs(minutes), 60)
+    return f"UTC{sign}{hours:02d}:{rest:02d}"
+
+
+def clock_zone_warning(local_now=None):
+    """Explain a PC clock set to another time zone than the shop, else ''.
+
+    Sales, reports and expiry checks follow shop time. Staff reading the PC's
+    own clock would otherwise see dates that disagree with their reports.
+    ``local_now`` is an aware time in the PC's zone (tests pass one).
+    """
+    local = local_now or datetime.now().astimezone()
+    shop = local.astimezone(business_timezone())
+    if local.utcoffset() == shop.utcoffset():
+        return ""
+    return (f"This computer's clock uses {_utc_offset_label(local)}, but the shop uses "
+            f"{business_timezone().key} ({_utc_offset_label(shop)}). Pharma Khaato dates sales, "
+            "reports and expiry checks in shop time. Set this computer to the shop's time zone to avoid confusion.")

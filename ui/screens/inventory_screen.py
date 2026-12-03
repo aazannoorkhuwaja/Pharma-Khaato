@@ -578,14 +578,14 @@ class InventoryScreen(QWidget):
             month = self.cmb_expiry_precision.currentData() == "MONTH"
             form.setRowVisible(self.txt_expiry_month, month)
             form.setRowVisible(self.dt_expiry, not month)
-            today = QDate.currentDate()
+            today = QDate.fromString(business_date().isoformat(), "yyyy-MM-dd")
             self.dt_expiry.calendarWidget().setCurrentPage(today.year(), today.month())
         self.cmb_expiry_precision.currentIndexChanged.connect(update_expiry_rows)
         update_expiry_rows()
 
         self.dt_mfg = QDateEdit()
         self.dt_mfg.setCalendarPopup(True)
-        self.dt_mfg.setDate(QDate.currentDate())
+        self.dt_mfg.setDate(QDate.fromString(business_date().isoformat(), "yyyy-MM-dd"))
         self.dt_mfg.setEnabled(False)
         self.chk_mfg_known = QCheckBox("Manufacture date is known")
         self.chk_mfg_known.toggled.connect(self.dt_mfg.setEnabled)

@@ -11,6 +11,8 @@ import hashlib
 import secrets
 import sqlite3
 import time
+
+from core.business_time import business_now
 from decimal import Decimal, ROUND_HALF_UP
 
 from core.auth_service import login_user
@@ -95,7 +97,7 @@ def validate_discount_approval(cur, token, operator_id, discount_amount, subtota
         if not manager or str(manager[0]).lower() not in {"admin", "administrator", "manager"}:
             return False, "The approving account is no longer a manager."
         cur.execute("UPDATE Manager_Approval SET used_at=%s WHERE token_hash=%s AND used_at IS NULL", (time.time(), digest))
-        cur.execute("INSERT INTO Audit_Log(timestamp,user_id,action,details) VALUES(datetime('now','localtime'),%s,'DISCOUNT_APPROVAL_USED',%s)", (str(row[1]), f"Approved cashier {int(operator_id)} discount {_minor(discount_amount)} minor units."))
+        cur.execute("INSERT INTO Audit_Log(timestamp,user_id,action,details) VALUES(%s,%s,'DISCOUNT_APPROVAL_USED',%s)", (business_now().isoformat(timespec="seconds"),str(row[1]), f"Approved cashier {int(operator_id)} discount {_minor(discount_amount)} minor units."))
         return True, "Manager approval accepted."
     except (ValueError, ArithmeticError, sqlite3.Error):
         return False, "Manager approval could not be verified."

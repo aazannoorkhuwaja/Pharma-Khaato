@@ -3,7 +3,8 @@ import re
 import unicodedata
 import uuid
 from contextlib import contextmanager
-from datetime import date, datetime
+from datetime import date
+from core.business_time import business_date
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 
 from core.db_engine import get_db
@@ -108,7 +109,7 @@ def create_customer(display_name, phone='', area='', cnic='', employee_id=None, 
                 'INSERT INTO Customers (id_card_number,first_name,last_name,Email_Address,city,registration_date,display_name,phone,cnic) '
                 'VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)',
                 (ref,name,last,str(email or 'N/A').strip()[:150],str(area or '').strip()[:100],
-                 date.today().isoformat(),full_name,phone,normalized_cnic))
+                 business_date().isoformat(),full_name,phone,normalized_cnic))
         return True, f'Customer {full_name} added.', ref
     except ValueError as exc:
         return False, str(exc), None
@@ -165,7 +166,7 @@ def get_customer_debt_aging(customer_ref):
         rows = cur.fetchall()
     buckets = {'0_30': Decimal('0'), '31_60': Decimal('0'), '61_plus': Decimal('0')}
     for due, sale_date in rows:
-        age = (date.today()-date.fromisoformat(str(sale_date)[:10])).days
+        age = (business_date()-date.fromisoformat(str(sale_date)[:10])).days
         buckets['0_30' if age <= 30 else '31_60' if age <= 60 else '61_plus'] += Decimal(str(due))
     return {key: float(value) for key,value in buckets.items()}
 

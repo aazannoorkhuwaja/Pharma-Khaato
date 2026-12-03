@@ -130,6 +130,14 @@ def run_readiness_checks() -> dict:
     except Exception as exc:
         checks.append(ReadinessCheck("Free disk space", True, f"unavailable: {exc}", warning=True))
 
+    try:
+        from core.business_time import business_timezone, clock_zone_warning
+        zone_warning = clock_zone_warning()
+        checks.append(ReadinessCheck("Shop clock", True, zone_warning or f"{business_timezone().key} matches this computer",
+                                     warning=bool(zone_warning)))
+    except Exception as exc:
+        checks.append(ReadinessCheck("Shop clock", False, str(exc)))
+
     failed = [item for item in checks if not item.ok]
     warnings = [item for item in checks if item.warning]
     return {
