@@ -11,6 +11,17 @@ from core.unit_service import whole_quantity, unit_options, require_available_co
 
 logger = get_logger("PharmaKhaatoInventory")
 
+def _require_manager(employee_id):
+    """Named staff must hold inventory.manage. ``None`` marks internal callers
+    (first-run setup, practice data, supplier invoices that already checked)."""
+    if employee_id is None:
+        return
+    from core.permission_service import require_permission
+    allowed, reason = require_permission(employee_id, "inventory.manage")
+    if not allowed:
+        raise ValueError(reason)
+
+
 # In-memory TTL Cache (5 sec TTL for high concurrency UI responsiveness)
 _CACHE: dict = {}
 _CACHE_TTL = 5.0  # seconds
@@ -263,6 +274,7 @@ def add_batch(prod_id, supp_id, qty, expiry_date, manufacture_date=None, *, unit
               invoice_reference=None, employee_id=None, operation_key=None, stock_status="SELLABLE"):
     """Adds a new stock shipment batch and updates total product stock."""
     try:
+        _require_manager(employee_id)
         qty = whole_quantity(qty)
         expiry_date, expiry_precision = normalize_expiry(expiry_date, expiry_precision)
         exp_dt = date.fromisoformat(expiry_date)
@@ -366,6 +378,7 @@ def update_product(product_id, *, name, price, min_stock=10, company="General", 
                    unit_barcodes=None, employee_id=None, operation_key=None):
     """Maintain future catalog facts without rewriting existing batch prices."""
     try:
+        _require_manager(employee_id)
         name = str(name or "").strip()
         if not name:
             raise ValueError("Enter a product name including its strength.")
@@ -434,6 +447,7 @@ def set_batch_count(batch_id, counted_quantity, reason, *, employee_id=None, ope
                     expected_quantity=None, stock_status=None):
     """Set a counted physical balance with an immutable adjustment record."""
     try:
+        _require_manager(employee_id)
         count = whole_quantity(counted_quantity,allow_zero=True)
         reason = str(reason or "").strip()
         if len(reason)<3:

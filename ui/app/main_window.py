@@ -322,10 +322,11 @@ class MainWindow(QMainWindow):
             )
 
     def get_allowed_screens(self):
-        base = ["pos", "customers", "khatoo", "cash_session"]
+        """Screens the signed-in role may open. Without a signed-in user, none."""
         if not self.current_user or not isinstance(self.current_user, dict):
-            return base + ["inventory", "reports", "returns", "settings"]
-        role = str(self.current_user.get("occupation", "Admin")).lower()
+            return []
+        base = ["pos", "customers", "khatoo", "cash_session"]
+        role = str(self.current_user.get("occupation") or "").lower()
         if "admin" in role or "manager" in role:
             return base + ["inventory", "reports", "returns", "settings"]
         if "pharm" in role:
@@ -397,7 +398,7 @@ class MainWindow(QMainWindow):
         self.current_user = user_dict
         uname = user_dict.get("username", "Cashier") if isinstance(user_dict, dict) else str(user_dict)
         role = role_label(user_dict.get("occupation", "Staff")) if isinstance(user_dict, dict) else "Staff"
-        emp_id = user_dict.get("id", 1) if isinstance(user_dict, dict) else 1
+        emp_id = user_dict.get("id") if isinstance(user_dict, dict) else None
         self.user_badge.setText(f"{uname}\n{role}")
         self.lbl_workspace_user.setText(f"{role}: {uname}")
         self.lbl_shift_status.setText("Checking Shift")
