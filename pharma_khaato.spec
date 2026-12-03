@@ -15,6 +15,8 @@ datas = [
     ('.env.example', '.'),
     ('receipts/.gitkeep', 'receipts'),
     ('packaging/linux/gio-modules/README.txt', 'gio-modules'),
+    # Arrow images for spin boxes, drop-downs and date fields (theme stylesheet).
+    ('ui/theme/icons/*.svg', 'ui/theme/icons'),
 ]
 
 # Generate and bundle the actual installed runtime license inventory.
