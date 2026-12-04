@@ -148,18 +148,21 @@ def _session_summary(cur, session_id):
 def counter_cash_session(cur, employee_id, terminal_id=None):
     """Return the open shift whose drawer pays or receives this cash, or None.
 
-    The staff member's own open shift on this counter comes first. Otherwise
-    the counter's open shift is used, so a pharmacist or owner can refund,
-    correct or collect at a cashier's till without closing that cashier's
-    shift; one counter only ever has one open shift. Callers still record the
-    acting staff member on every cash entry. Sales always need the seller's
-    own shift and do not use this helper.
+    The staff member's own open shift on this counter comes first. Only
+    supervisors (cash.counter_shift: pharmacist, manager, owner) may otherwise
+    use the shift already open there, so they can refund, correct or collect at
+    a cashier's till without closing that cashier's shift; one counter only
+    ever has one open shift. Cashiers always use their own shift, so one
+    cashier can never move cash into another cashier's drawer. Callers still
+    record the acting staff member on every cash entry. Sales always need the
+    seller's own shift and do not use this helper.
     """
     terminal = _terminal(terminal_id)
     cur.execute("SELECT id FROM Cash_Register_Session WHERE employee_id=%s AND terminal_id=%s AND status='OPEN' "
                 "ORDER BY id DESC LIMIT 1", (int(employee_id), terminal))
     row = cur.fetchone()
-    if not row:
+    from core.permission_service import has_permission
+    if not row and has_permission(int(employee_id), "cash.counter_shift"):
         cur.execute("SELECT id FROM Cash_Register_Session WHERE terminal_id=%s AND status='OPEN' ORDER BY id DESC LIMIT 1",
                     (terminal,))
         row = cur.fetchone()

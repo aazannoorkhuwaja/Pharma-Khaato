@@ -120,3 +120,28 @@ def test_credit_reversal_cannot_overdraw_drawer(seeded_shop, admin_emp_id):
     payment_id = payment["payment_ids"][0]
     ok, message, _ = reverse_credit_payment(payment_id, admin_emp_id, "Wrong customer", operation_id=uuid.uuid4().hex)
     assert not ok and "Rs.20.00" in message
+
+
+def test_cashier_cannot_put_cash_into_another_cashiers_shift(seeded_shop, admin_emp_id):
+    """Security review: the counter-shift fallback let any staff member post a
+    cash collection into the shift open on a counter they named, so one cashier
+    could keep a customer's cash and leave another cashier's drawer short."""
+    from core.cash_session_service import open_session, get_session_cash_summary
+    from core.credit_payment_service import record_customer_payment
+    from core.customer_service import create_customer
+    cashier_b = _staff(admin_emp_id, "till", "Salesman")
+    cashier_a = _staff(admin_emp_id, "till2", "Salesman")
+    pharmacist = _staff(admin_emp_id, "pharma", "Pharmacist")
+    ok, _message, customer = create_customer("Ahmed Ali", phone="03001234567")
+    _sale(admin_emp_id, 4, method="Khatoo Credit", customer=customer)
+    ok, shift_b = open_session(cashier_b, 0, terminal_id="counter-2")
+    assert ok
+    ok, message, _ = record_customer_payment(customer, 50, cashier_a, operation_id=uuid.uuid4().hex,
+                                             terminal_id="counter-2")
+    assert not ok and "shift" in message.lower(), message
+    assert get_session_cash_summary(shift_b)["expected_cash"] == 0.0
+    # A supervisor at that till still takes the cash into its open drawer.
+    ok, message, _ = record_customer_payment(customer, 50, pharmacist, operation_id=uuid.uuid4().hex,
+                                             terminal_id="counter-2")
+    assert ok, message
+    assert get_session_cash_summary(shift_b)["expected_cash"] == 50.0

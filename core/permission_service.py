@@ -28,10 +28,11 @@ _ROLE_PERMISSIONS = {
         "pos.sell", "pos.hold", "customer.read", "customer.create",
         "credit.read", "credit.collect", "cash.own_shift",
         "inventory.read", "inventory.manage", "reports.read", "returns.process",
+        "cash.counter_shift",
     },
     "manager": {"pos.sell", "pos.hold", "customer.read", "customer.create", "credit.read",
                 "credit.collect", "cash.own_shift", "inventory.read", "inventory.manage",
-                "reports.read", "returns.process"},
+                "reports.read", "returns.process", "cash.counter_shift"},
     "admin": {"*"},
     "administrator": {"*"},
 }

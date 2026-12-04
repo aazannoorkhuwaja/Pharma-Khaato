@@ -71,3 +71,15 @@ def test_manager_approval_guesses_from_network_do_not_lock_main_computer(lan_sho
     manager_id, _reason = client.call("ManagerAuthModel", "verify", "admin", "secret123", auth_origin="local")
     assert manager_id is None  # the network lock now holds
     assert login_user("admin", "secret123") is not None
+
+
+def test_network_counter_cannot_claim_main_computer_name(lan_shop):  # noqa: F811
+    """Security review: a counter naming itself "local" reached the main
+    computer's drawer. That name now belongs to the main computer only."""
+    from core.lan_config import validate_connection
+    for name in ("local", "LOCAL"):
+        with pytest.raises((ShopOperationError, ShopAuthorizationError, ValueError)):
+            LanClient(lan_shop["url"], str(lan_shop["cert"]), name).login("till", "counterpass")
+        with pytest.raises(ValueError):
+            validate_connection(lan_shop["url"], str(lan_shop["cert"]), name)
+    assert LanClient(lan_shop["url"], str(lan_shop["cert"]), "Counter-9").login("till", "counterpass")

@@ -148,6 +148,9 @@ class ShopService:
         from core.db_engine import get_db
         if not _SAFE_ID.fullmatch(str(terminal_id)) or len(str(terminal_id)) > 64:
             raise ShopAPIError(400, "Choose a valid counter name.")
+        if str(terminal_id).lower() == "local":
+            # "local" is the main computer's own counter and drawer.
+            raise ShopAPIError(400, "Choose a counter name other than local; that name belongs to the main computer.")
         if not isinstance(username, str) or not isinstance(password, str) or len(username) > 200 or len(password) > 1024:
             raise ShopAPIError(400, "Enter a valid staff username and password.")
         try:

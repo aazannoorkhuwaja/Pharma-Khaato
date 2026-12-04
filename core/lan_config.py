@@ -25,6 +25,8 @@ def validate_connection(server_url: str, certificate_path: str, terminal_id: str
         raise ValueError("Enter a valid shop port number.") from exc
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", str(terminal_id)):
         raise ValueError("Use a counter name with letters, numbers, underscores or dashes (for example Counter-2).")
+    if str(terminal_id).lower() == "local":
+        raise ValueError("Choose a counter name other than local; that name belongs to the main computer.")
     certificate = Path(certificate_path).expanduser().resolve()
     if not certificate.is_file():
         raise ValueError("Choose the shop certificate copied from the main computer.")
