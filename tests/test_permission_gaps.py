@@ -16,7 +16,7 @@ def _cashier(admin_emp_id):
 
 
 def test_cashier_cannot_change_stock_through_core_services(seeded_shop, admin_emp_id):
-    from core.inventory_service import add_batch, update_product, set_batch_count
+    from core.inventory_service import add_batch, update_product, set_batch_count, register_product, register_supplier
     cashier = _cashier(admin_emp_id)
     cur = seeded_shop.get_conn().cursor()
     cur.execute("SELECT quantity FROM Batch WHERE id=1")
@@ -24,6 +24,12 @@ def test_cashier_cannot_change_stock_through_core_services(seeded_shop, admin_em
     assert not add_batch(1, 1, 10, "2099-12-31", employee_id=cashier)[0]
     assert not set_batch_count(1, 0, "count check", employee_id=cashier)[0]
     assert not update_product(1, name="Renamed", price=1, employee_id=cashier)[0]
+    assert not register_product("Cashier Added 5mg", 10, employee_id=cashier)[0]
+    assert not register_supplier("Cashier Supplier", "0300", employee_id=cashier)[0]
+    cur.execute("SELECT COUNT(*) FROM Products WHERE product_name='Cashier Added 5mg'")
+    assert cur.fetchone()[0] == 0
+    cur.execute("SELECT COUNT(*) FROM Supplier WHERE supplier_name='Cashier Supplier'")
+    assert cur.fetchone()[0] == 0
     cur.execute("SELECT quantity FROM Batch WHERE id=1")
     assert cur.fetchone()[0] == before
     cur.execute("SELECT product_name FROM Products WHERE id=1")
@@ -31,8 +37,13 @@ def test_cashier_cannot_change_stock_through_core_services(seeded_shop, admin_em
 
 
 def test_manager_and_internal_stock_changes_still_work(seeded_shop, admin_emp_id):
-    from core.inventory_service import add_batch
+    from core.inventory_service import add_batch, register_product, register_supplier
+    from models.services import InventoryModel
     assert add_batch(1, 1, 10, "2099-12-31", employee_id=admin_emp_id)[0]
+    assert register_product("Owner Added 5mg", 10, employee_id=admin_emp_id)[0]
+    assert register_supplier("Owner Supplier", "0300", employee_id=admin_emp_id)[0]
+    assert InventoryModel().register_product("Model Added 5mg", 10, employee_id=admin_emp_id)[0]
+    assert register_product("Setup Added 5mg", 10)[0]  # first-run setup and practice data
     assert add_batch(1, 1, 5, "2099-12-31")[0]  # first-run setup and practice data
 
 

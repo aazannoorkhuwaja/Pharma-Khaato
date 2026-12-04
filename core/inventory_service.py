@@ -101,9 +101,11 @@ def register_product(
     barcode=None, sku=None, generic_name=None, dosage_form="Tablet", strength="N/A",
     pack_size=1, rack_location="Unassigned", requires_prescription=0, tax_rate=0.0,
     base_unit="unit", units_per_strip=1, units_per_box=1, unit_barcodes=None, operation_key=None,
+    employee_id=None,
 ):
     """Adds a new master product entry with complete metadata & bounds validation."""
     try:
+        _require_manager(employee_id)
         dec_price = Decimal(str(price)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
         name = str(name or "").strip()
         if not name:
@@ -170,11 +172,12 @@ def register_product(
         raise RuntimeError("Operation outcome is unknown. Retry the same request to reconcile it.") from e
 
 
-def register_supplier(name, contact_phone, company_name=None, email="", *, operation_key=None):
+def register_supplier(name, contact_phone, company_name=None, email="", *, operation_key=None, employee_id=None):
     """Adds a new supplier entry."""
     if not company_name:
         company_name = name
     try:
+        _require_manager(employee_id)
         name=str(name or "").strip()
         if not name:
             raise ValueError("Enter the supplier name.")

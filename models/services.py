@@ -150,14 +150,14 @@ class InventoryModel:
         if not allowed:
             return False, reason
         from core.inventory_service import register_product
-        return register_product(*args, operation_key=operation_id, **kwargs)
+        return register_product(*args, operation_key=operation_id, employee_id=employee_id, **kwargs)
 
     def register_supplier(self, *args, employee_id=None, operation_id=None, **kwargs):
         allowed, reason = self._manage(employee_id)
         if not allowed:
             return False, reason
         from core.inventory_service import register_supplier
-        return register_supplier(*args, operation_key=operation_id, **kwargs)
+        return register_supplier(*args, operation_key=operation_id, employee_id=employee_id, **kwargs)
 
     def add_batch(self, *args, employee_id=None, operation_id=None, **kwargs):
         allowed, reason = self._manage(employee_id)
