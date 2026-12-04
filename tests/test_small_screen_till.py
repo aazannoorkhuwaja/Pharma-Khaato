@@ -83,3 +83,28 @@ def test_large_screen_keeps_full_size_layout(owner, qtbot, qapp, styled):  # noq
     assert not pos.cart_table.isColumnHidden(2)
     pos.hide()
     qtbot.waitUntil(lambda: QThreadPool.globalInstance().activeThreadCount() == 0, timeout=10000)
+
+
+@pytest.mark.parametrize('width,height,scale', [(1280, 720, 1.0), (1366, 768, 1.25), (1024, 768, 1.0)])
+def test_return_buttons_stay_on_screen(owner, qtbot, qapp, styled, width, height, scale):  # noqa: F811
+    """Field test (v2.5.1): Clear and Process Return were cut off at the bottom
+    of the scrolling return summary on 720-768 px screens."""
+    from ui.app.main_window import MainWindow
+    from ui.screens.returns_screen import ReturnsScreen
+    styled.set_font_scale(scale, save=False)
+    qapp.setStyleSheet(styled.build_qss('light', scale))
+    window = MainWindow()
+    qtbot.addWidget(window)
+    screen = ReturnsScreen(show_message_box=False)
+    window.router.register_screen("returns", screen, domains=("returns", "sales"), data_is_current=True)
+    window.resize(width, height)
+    window.show()
+    window.on_nav_clicked("returns")
+    for _ in range(3):
+        qapp.processEvents()
+    for button in (screen.btn_clear, screen.btn_process):
+        assert button.isVisible() and _inside(button, window), button.text()
+        assert not screen.action_scroll.isAncestorOf(button)
+    assert screen.lbl_refund_preview.isVisible()
+    window.hide()
+    qtbot.waitUntil(lambda: QThreadPool.globalInstance().activeThreadCount() == 0, timeout=10000)

@@ -399,6 +399,17 @@ class ThemeManager:
         QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
             height: 0px;
         }}
+        /* The navigation scrolls on short screens; keep its bar in the
+           sidebar's colours instead of a pale strip down the dark sidebar. */
+        QScrollArea#sidebarScroll QScrollBar:vertical {{
+            background: {sidebar_bg};
+        }}
+        QScrollArea#sidebarScroll QScrollBar::handle:vertical {{
+            background: {sidebar_hover};
+        }}
+        QScrollArea#sidebarScroll QScrollBar::handle:vertical:hover {{
+            background: {sidebar_muted};
+        }}
         QScrollBar:horizontal {{
             background: {bg};
             height: {scroll_w}px;

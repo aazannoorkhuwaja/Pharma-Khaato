@@ -146,10 +146,11 @@ class ReturnsScreen(QWidget):
         buttons.addStretch()
         buttons.addWidget(self.btn_clear)
         buttons.addWidget(self.btn_process)
-        action_layout.addLayout(buttons)
         # Below 900x600 the return form otherwise compresses two fields,
         # explanatory copy and refund actions into overlapping rows. Scroll
         # only this panel; preserve the sale lookup and item table above.
+        # Clear and Process Return stay below the scrolling part: on 768 px
+        # screens they were cut off at the bottom of it.
         self.action_scroll = QScrollArea()
         self.action_scroll.setObjectName("returnActionScroll")
         self.action_scroll.setWidgetResizable(True)
@@ -157,7 +158,14 @@ class ReturnsScreen(QWidget):
         self.action_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         self.action_scroll.setMinimumHeight(160)
         self.action_scroll.setWidget(action_card)
-        self.return_body.addWidget(self.action_scroll, 3)
+        self.action_panel = QWidget()
+        self.action_panel.setObjectName("returnActionPanel")
+        panel_layout = QVBoxLayout(self.action_panel)
+        panel_layout.setContentsMargins(0, 0, 0, 0)
+        panel_layout.setSpacing(8)
+        panel_layout.addWidget(self.action_scroll, 1)
+        panel_layout.addLayout(buttons)
+        self.return_body.addWidget(self.action_panel, 3)
         self._load_pending_return()
 
     def _update_header_density(self):

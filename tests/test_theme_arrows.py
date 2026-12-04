@@ -27,3 +27,14 @@ def test_both_themes_reference_existing_arrow_images():
 def test_release_build_bundles_arrow_images():
     spec = (ROOT / "pharma_khaato.spec").read_text(encoding="utf-8")
     assert "('ui/theme/icons/*.svg', 'ui/theme/icons')" in spec
+
+
+def test_sidebar_scrollbar_uses_sidebar_colours():
+    """Field test (v2.5.1): at 125% text the navigation scrolled and showed a
+    pale page-coloured scrollbar strip down the dark sidebar."""
+    from ui.theme.theme_manager import ThemeManager
+    for mode in ("light", "dark"):
+        qss = ThemeManager.build_qss(mode, 1.25)
+        assert "QScrollArea#sidebarScroll QScrollBar:vertical" in qss
+        rule = qss.split("QScrollArea#sidebarScroll QScrollBar:vertical", 1)[1].split("}", 1)[0]
+        assert ("#152843" if mode == "light" else "#0E1A2C") in rule
