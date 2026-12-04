@@ -202,6 +202,10 @@ class ThemeManager:
         txt2      = t.TEXT_SECONDARY
         accent    = t.ACCENT
         acc_lt    = t.ACCENT_LIGHT
+        # Soft backgrounds for money owed: green says "all good", so a short
+        # payment or an amount added to dues must not sit on it.
+        danger_lt, danger_fg = ("#3B1111", "#F87171") if is_dark else ("#FDECEC", "#B91C1C")
+        warn_lt, warn_fg     = ("#45290A", "#F59E0B") if is_dark else ("#FEF3E2", "#B45309")
         r_sm      = t.RADIUS_SM
         # Stylesheet sub-controls draw no arrow unless given an image.
         arrow       = LayoutMetrics.scaled(10, scale)
@@ -243,6 +247,8 @@ class ThemeManager:
             background: {acc_lt}; border-radius: {r_sm}px; padding: 8px;
             font-weight: 700;
         }}
+        QLabel#changeDue[uiTone="danger"] {{ background: {danger_lt}; color: {danger_fg}; }}
+        QLabel#changeDue[uiTone="warning"] {{ background: {warn_lt}; color: {warn_fg}; }}
         QPushButton#quantityStep {{
             min-width: {int(18 * scale)}px; max-width: {int(24 * scale)}px;
             min-height: {int(22 * scale)}px; padding: 0px;

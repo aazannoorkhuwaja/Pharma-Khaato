@@ -27,6 +27,7 @@ from ui.app.async_tasks import AsyncTaskRunner
 from controllers.settings_controller import SettingsController
 
 _SETTINGS_CONTROLLER = SettingsController()
+_UNSET_MARKERS = {"NOT_CONFIGURED", "N/A", "NONE", "NULL"}
 
 
 class SettingsScreen(QWidget):
@@ -508,12 +509,18 @@ class SettingsScreen(QWidget):
         receipt_footer = settings.get("receipt_footer") or settings.get("receipt_footer_text", "Thank you for trusting Pharma Khaato.")
         receipt_template = settings.get("receipt_template", "standard_80")
 
-        self.txt_pharmacy_name.setText(str(settings.get("pharmacy_name") or ""))
-        self.txt_slogan.setText(str(settings.get("slogan") or ""))
-        self.txt_address.setText(str(settings.get("address") or ""))
-        self.txt_phone.setText(str(settings.get("phone") or ""))
-        self.txt_license.setText(str(settings.get("license_number") or ""))
-        self.txt_ntn.setText(str(settings.get("ntn_number") or ""))
+        def shown(key):
+            # Older databases store "NOT_CONFIGURED" for blank fields; show the
+            # field's hint instead of that internal marker.
+            value = str(settings.get(key) or "").strip()
+            return "" if value.upper() in _UNSET_MARKERS else value
+
+        self.txt_pharmacy_name.setText(shown("pharmacy_name"))
+        self.txt_slogan.setText(shown("slogan"))
+        self.txt_address.setText(shown("address"))
+        self.txt_phone.setText(shown("phone"))
+        self.txt_license.setText(shown("license_number"))
+        self.txt_ntn.setText(shown("ntn_number"))
 
         try:
             tax_value = float(tax_raw)
@@ -530,7 +537,7 @@ class SettingsScreen(QWidget):
             self.spn_expiry_threshold.setValue(30)
 
         self.txt_receipt_header.setText(receipt_title)
-        self.txt_receipt_footer.setText(receipt_footer)
+        self.txt_receipt_footer.setText("" if str(receipt_footer).strip().upper() in _UNSET_MARKERS else receipt_footer)
         template_index = self.cmb_receipt_template.findData(receipt_template)
         self.cmb_receipt_template.setCurrentIndex(template_index if template_index >= 0 else 0)
         self._update_receipt_template_help()

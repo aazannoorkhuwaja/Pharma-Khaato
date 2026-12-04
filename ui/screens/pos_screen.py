@@ -1188,7 +1188,8 @@ class POSScreen(QWidget):
             self.lbl_cash_received.setText("Cash received:")
         partial = shortfall > 0 and cash_value > 0 and self.is_customer_verified and self.selected_customer_cnic
         self.lbl_change.setText(f"Add to customer dues: Rs. {shortfall:,.2f}" if partial else f"Short: Rs. {shortfall:,.2f}" if shortfall > 0 else f"Change: Rs. {change_due:,.2f}")
-        set_tone(self.lbl_change, "danger" if shortfall > 0 and not partial else "success", "bold")
+        # Short is an error; dues are a debt the customer agreed to; change is fine.
+        set_tone(self.lbl_change, "warning" if partial else "danger" if shortfall > 0 else "success", "bold")
 
     def _change_cart_unit(self, row, unit):
         if self.session.pending_checkout or not (0 <= row < len(self.session.active_cart)):
