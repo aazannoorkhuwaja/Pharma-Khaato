@@ -25,11 +25,13 @@ MANAGER_OCCUPATIONS = ("Admin", "Manager", "ADMIN", "MANAGER")
 DEFAULT_DISCOUNT_THRESHOLD_PCT = 10.0
 
 
-def verify_manager(username: str, password: str):
+def verify_manager(username: str, password: str, auth_origin: str = "local"):
     """
     Returns (manager_employee_id, display_name) when the credentials belong to
     an active Admin/Manager account, else (None, reason).
-    Does NOT create a session — authorization only.
+    Does NOT create a session — authorization only. Requests from shop-network
+    counters pass auth_origin="lan" so wrong passwords count against the
+    network lock, not the main computer's.
     """
     username = str(username).strip()
     if not username or not password:
@@ -37,7 +39,7 @@ def verify_manager(username: str, password: str):
 
     from core.audit_service import log_audit_event
     try:
-        row = login_user(username, password)
+        row = login_user(username, password, origin=auth_origin)
     except PermissionError as exc:
         log_audit_event(username, "MANAGER_AUTH_FAILED", "Manager approval rate limited.")
         return None, str(exc)
@@ -56,13 +58,13 @@ def _minor(value):
     return int(amount * 100)
 
 
-def issue_discount_approval(username, password, operator_id, discount_amount, subtotal):
+def issue_discount_approval(username, password, operator_id, discount_amount, subtotal, auth_origin="local"):
     """Issue an opaque five-minute approval for exactly one cashier/amount pair."""
     from core.permission_service import require_permission
     allowed, message = require_permission(operator_id, "pos.sell")
     if not allowed:
         return None, message
-    manager_id, who = verify_manager(username, password)
+    manager_id, who = verify_manager(username, password, auth_origin)
     if manager_id is None:
         return None, who
     try:

@@ -57,3 +57,17 @@ def test_network_sale_needs_a_checkout_identity(lan_shop, token):  # noqa: F811
     with lan_shop["db"].get_db() as (_conn, cur):
         cur.execute("SELECT COUNT(*) FROM Purchase")
         assert cur.fetchone()[0] == 0
+
+
+def test_manager_approval_guesses_from_network_do_not_lock_main_computer(lan_shop):  # noqa: F811
+    """Code review: discount approvals check the manager's password too. From a
+    counter they must count against the network lock, not the main computer's."""
+    from core.auth_service import login_user
+    client = lan_shop["connect"]("Counter-B", "till", "counterpass")
+    for _ in range(5):
+        manager_id, _reason = client.call("ManagerAuthModel", "verify", "admin", "wrong-password")
+        assert manager_id is None
+    # A counter cannot ask for the main computer's lock instead.
+    manager_id, _reason = client.call("ManagerAuthModel", "verify", "admin", "secret123", auth_origin="local")
+    assert manager_id is None  # the network lock now holds
+    assert login_user("admin", "secret123") is not None

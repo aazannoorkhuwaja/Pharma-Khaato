@@ -276,6 +276,9 @@ class ShopService:
                 bound.arguments[field] = actor
         if "terminal_id" in inspect.signature(method).parameters:
             bound.arguments["terminal_id"] = session["terminal_id"]
+        if "auth_origin" in inspect.signature(method).parameters:
+            # Password checks made from a counter use the network sign-in lock.
+            bound.arguments["auth_origin"] = "lan"
         if "operation_id" in inspect.signature(method).parameters and not bound.arguments.get("operation_id"):
             bound.arguments["operation_id"] = request_id
         if model_name == "CashSessionModel" and "session_id" in bound.arguments:
