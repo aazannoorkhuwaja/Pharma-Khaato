@@ -70,16 +70,35 @@ def cash_shift(seeded_shop, admin_emp_id):
     return session_id
 
 
+def _load_windows_ui_fonts():
+    """Give offscreen Qt on Windows the fonts a Windows desktop has.
+
+    Qt's offscreen platform on Windows looks for fonts only in its own fonts
+    folder, which PySide6 does not ship. With no fonts every character is a
+    square box as wide as the text is tall ("Rs. 1000000.00" measured 182 px,
+    14 characters of 13 px), so layout tests measured placeholder boxes
+    instead of Segoe UI.
+    """
+    from PySide6.QtGui import QFontDatabase
+    if sys.platform != 'win32' or QFontDatabase.families():
+        return
+    import glob
+    folder = os.path.join(os.environ.get('WINDIR', r'C:\Windows'), 'Fonts')
+    for pattern in ('segoeui*.ttf', 'segui*.ttf'):
+        for path in sorted(glob.glob(os.path.join(folder, pattern))):
+            QFontDatabase.addApplicationFont(path)
+
+
 @pytest.fixture
 def styled(qapp):
-    """The real theme manager and the app's Fusion style; resets theme, text size,
-    stylesheet and style afterwards.
+    """The real theme manager, the app's Fusion style and real fonts; resets
+    theme, text size, stylesheet and style afterwards.
 
-    The app sets Fusion on every platform (ui/app/application.py). Without it,
-    Windows runs measure the native Windows 11 style, whose spin boxes are about
-    100 px wider, so layout tests would check controls no shop ever sees.
+    The app sets Fusion on every platform (ui/app/application.py), so layout
+    tests measure Fusion controls too, whatever the platform's default style.
     """
     from ui.theme.theme_manager import ThemeManager
+    _load_windows_ui_fonts()
     previous_style = qapp.style().name()
     qapp.setStyle('Fusion')
     yield ThemeManager
