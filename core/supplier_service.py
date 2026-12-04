@@ -5,8 +5,9 @@ import re
 from decimal import Decimal, ROUND_HALF_UP
 
 from core.business_time import business_now, business_date
+from core.cash_session_service import counter_cash_session, _session_summary
 from core.db_engine import get_db
-from core.permission_service import require_permission
+from core.permission_service import ensure_permission
 from core.unit_service import whole_quantity, convert_quantity, resolve_unit
 
 
@@ -18,9 +19,7 @@ def _minor(value):
 
 
 def _authorize(employee_id):
-    allowed,message=require_permission(employee_id,'inventory.manage')
-    if not allowed:
-        raise ValueError(message)
+    ensure_permission(employee_id,'inventory.manage')
 
 
 def _prior(cur,operation_id,employee_id,payload):
@@ -60,7 +59,6 @@ def _payment(cur,supplier_id,minor,method,employee_id,terminal_id,note,invoice_i
     session_id=None
     now=business_now().isoformat(timespec='seconds')
     if method=='Cash from drawer':
-        from core.cash_session_service import counter_cash_session,_session_summary
         session_id=counter_cash_session(cur,employee_id,terminal_id)
         if session_id is None:
             raise ValueError('Open a cash shift on this counter before paying a supplier from this drawer.')

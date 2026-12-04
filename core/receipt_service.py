@@ -1,7 +1,7 @@
 import os
 import textwrap
 from types import SimpleNamespace
-from core.business_time import business_now
+from core.business_time import business_now, business_timestamp
 from decimal import Decimal, ROUND_HALF_UP
 
 from core.path_manager import PathManager
@@ -122,6 +122,22 @@ def _item_name(item, column: int):
     return first, [" " + part for part in more]
 
 
+def _item_rows(r, column: int):
+    """Each sale line as (name, continuation lines, qty, rate, line total)."""
+    for item in r.items:
+        name, more = _item_name(item, column)
+        yield name, more, int(item.get("qty", 1)), _rate(Decimal(str(item.get("price", 0)))), _item_total(item)
+
+
+def _product_table(r):
+    """The Product/Qty/Price/Sub table of the detailed and standard layouts."""
+    lines = [f"{'Product':<18} {'Qty':<4} {'Price':>8} {'Sub':>8}", r.sep]
+    for name, more, qty, rate, line_total in _item_rows(r, 17):
+        lines.append(f"{name:<18} {qty:<4} {rate:>8} {line_total:>8.2f}")
+        lines.extend(more)
+    return lines
+
+
 def _pair(left: str, right: str, width: int) -> str:
     left = str(left)
     right = str(right)
@@ -187,14 +203,10 @@ def _compact_58_lines(r):
     lines.append(f"Sale #{r.purchase_id}  {r.now[:10]}")
     lines.append(f"Pay: {r.payment_method}")
     lines.append(r.sep)
-    for item in r.items:
-        name, more = _item_name(item, r.width)
-        qty = int(item.get("qty", 1))
-        price = Decimal(str(item.get("price", 0)))
-        line_total = _item_total(item)
+    for name, more, qty, rate, line_total in _item_rows(r, r.width):
         lines.append(name)
         lines.extend(more)
-        lines.append(_pair(f" {qty} x {_rate(price)}", f"{line_total:.2f}", r.width))
+        lines.append(_pair(f" {qty} x {rate}", f"{line_total:.2f}", r.width))
     lines.append(r.sep)
     lines.append(_pair("TOTAL", f"Rs.{r.grand_total:.2f}", r.width))
     if r.amount_received is not None:
@@ -218,12 +230,8 @@ def _professional_80_lines(r):
     lines.append(r.sep)
     lines.append(f"{'ITEM':<20}{'QTY':>4}{'PRICE':>8}{'AMT':>10}"[:r.width])
     lines.append(r.sep)
-    for item in r.items:
-        name, more = _item_name(item, 19)
-        qty = int(item.get("qty", 1))
-        price = Decimal(str(item.get("price", 0)))
-        line_total = _item_total(item)
-        lines.append(f"{name:<20}{qty:>4}{_rate(price):>8}{line_total:>10.2f}"[:r.width])
+    for name, more, qty, rate, line_total in _item_rows(r, 19):
+        lines.append(f"{name:<20}{qty:>4}{rate:>8}{line_total:>10.2f}"[:r.width])
         lines.extend(more)
     lines.append(r.sep)
     lines.append(_pair("Subtotal", f"Rs. {r.subtotal:.2f}", r.width))
@@ -252,15 +260,7 @@ def _detailed_80_lines(r):
     lines.append(f"Customer: {r.customer_id}")
     lines.append(f"Payment method: {r.payment_method}")
     lines.append(r.sep)
-    lines.append(f"{'Product':<18} {'Qty':<4} {'Price':>8} {'Sub':>8}")
-    lines.append(r.sep)
-    for item in r.items:
-        name, more = _item_name(item, 17)
-        qty = int(item.get("qty", 1))
-        price = Decimal(str(item.get("price", 0)))
-        line_total = _item_total(item)
-        lines.append(f"{name:<18} {qty:<4} {_rate(price):>8} {line_total:>8.2f}")
-        lines.extend(more)
+    lines.extend(_product_table(r))
     lines.append(r.sep)
     lines.append(_pair("Subtotal", f"Rs.{r.subtotal:.2f}", r.width))
     lines.append(_pair("Discount", f"Rs.{r.dec_discount:.2f}", r.width))
@@ -288,12 +288,8 @@ def _tax_invoice_80_lines(r):
     lines.append(r.sep)
     lines.append(f"{'Description':<19}{'Qty':>4}{'Rate':>8}{'Amount':>11}"[:r.width])
     lines.append(r.sep)
-    for item in r.items:
-        name, more = _item_name(item, 18)
-        qty = int(item.get("qty", 1))
-        price = Decimal(str(item.get("price", 0)))
-        line_total = _item_total(item)
-        lines.append(f"{name:<19}{qty:>4}{_rate(price):>8}{line_total:>11.2f}"[:r.width])
+    for name, more, qty, rate, line_total in _item_rows(r, 18):
+        lines.append(f"{name:<19}{qty:>4}{rate:>8}{line_total:>11.2f}"[:r.width])
         lines.extend(more)
     lines.append(r.sep)
     lines.append(_pair("Gross amount", f"Rs.{r.subtotal:.2f}", r.width))
@@ -317,15 +313,7 @@ def _standard_80_lines(r):
     lines.append(f"Customer:    {r.customer_id}")
     lines.append(f"Payment:     {r.payment_method}")
     lines.append(r.sep)
-    lines.append(f"{'Product':<18} {'Qty':<4} {'Price':>8} {'Sub':>8}")
-    lines.append(r.sep)
-    for item in r.items:
-        name, more = _item_name(item, 17)
-        qty = int(item.get("qty", 1))
-        price = Decimal(str(item.get("price", 0)))
-        line_total = _item_total(item)
-        lines.append(f"{name:<18} {qty:<4} {_rate(price):>8} {line_total:>8.2f}")
-        lines.extend(more)
+    lines.extend(_product_table(r))
     lines.append(r.sep)
     lines.append(_pair("Subtotal:", f"Rs.{r.subtotal:.2f}", r.width))
     if r.dec_discount:
@@ -373,7 +361,7 @@ def generate_invoice_text(
     width = _template_width(key)
     sep = "-" * width
     strong = "=" * width
-    now = sale_datetime or business_now().strftime("%Y-%m-%d %H:%M:%S")
+    now = sale_datetime or business_timestamp()
     # A database reference is not useful customer-facing receipt information.
     identity = str(customer_id or "Walk-in Customer").strip()
     if identity.upper() in {"WALKIN", "GUEST_WALKIN"} or identity.startswith("CUST_"):
@@ -393,7 +381,7 @@ def generate_invoice_text(
         grand_total=grand_total, amount_received=amount_received, change=change, subtotal=subtotal,
         dec_discount=dec_discount, dec_tax=dec_tax,
     )
-    lines = _TEMPLATE_LINES.get(key, _standard_80_lines)(r)
+    lines = _TEMPLATE_LINES[key](r)
 
     if _is_valid_setting(footer):
         lines.extend(_centered(footer, width))
@@ -506,7 +494,7 @@ def create_receipt_snapshot(
     customer_label = customer_label or "Walk-in Customer"
     cur.execute("SELECT printing_date, time FROM Receipt WHERE purchase_id = %s", (purchase_id,))
     receipt = cur.fetchone()
-    stamp = " ".join(str(part) for part in receipt) if receipt else business_now().strftime("%Y-%m-%d %H:%M:%S")
+    stamp = " ".join(str(part) for part in receipt) if receipt else business_timestamp()
     template = _template_key(settings=_receipt_settings())
     text = generate_invoice_text(
         purchase_id, customer_label, items, total, tax, discount,

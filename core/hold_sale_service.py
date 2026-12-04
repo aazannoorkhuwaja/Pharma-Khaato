@@ -1,4 +1,4 @@
-from core.business_time import business_now
+from core.business_time import business_timestamp
 """Crash-safe held-sale lifecycle for the POS counter."""
 
 import json
@@ -16,10 +16,6 @@ _RECOVERED_STALE_RESUMES = False
 _RECOVERED_PATHS = set()
 
 
-def _now() -> str:
-    return business_now().strftime("%Y-%m-%d %H:%M:%S")
-
-
 def _recover_stale_resumes_once() -> None:
     global _RECOVERED_STALE_RESUMES
     from core.path_manager import PathManager
@@ -31,7 +27,7 @@ def _recover_stale_resumes_once() -> None:
             cur.execute(
                 "UPDATE Hold_Sales SET status = 'HELD', updated_at = %s "
                 "WHERE status = 'RESUMED' AND purchase_id IS NULL",
-                (_now(),),
+                (business_timestamp(),),
             )
         _RECOVERED_STALE_RESUMES = True
         _RECOVERED_PATHS.add(path)
@@ -61,7 +57,7 @@ def hold_sale(customer_id, employee_id, cart, note="", *, draft=None):
         return False, reason
 
     try:
-        now_str = _now()
+        now_str = business_timestamp()
         cart_json = json.dumps(cart, separators=(",", ":"))
         draft_json = _draft_payload(customer_id, cart, draft)
         with get_db(immediate=True) as (_conn, cur):
@@ -152,7 +148,7 @@ def recall_sale(hold_id, employee_id):
 
             cart = json.loads(cart_json)
             draft = json.loads(draft_json) if draft_json else {"cart": cart, "customer_id": customer_id}
-            now_str = _now()
+            now_str = business_timestamp()
             cur.execute(
                 "UPDATE Hold_Sales SET status = 'RESUMED', resumed_at = %s, updated_at = %s "
                 "WHERE id = %s AND status = 'HELD'",
@@ -192,7 +188,7 @@ def rehold_sale(hold_id, customer_id, employee_id, cart, note="", *, draft=None)
     try:
         cart_json = json.dumps(cart, separators=(",", ":"))
         draft_json = _draft_payload(customer_id, cart, draft)
-        now_str = _now()
+        now_str = business_timestamp()
         with get_db(immediate=True) as (_conn, cur):
             cur.execute(
                 "UPDATE Hold_Sales SET customer_id = %s, employee_id = %s, cart_json = %s, "
@@ -228,7 +224,7 @@ def complete_hold(hold_id, employee_id, purchase_id=None):
         return False, "Invalid held sale."
 
     try:
-        now_str = _now()
+        now_str = business_timestamp()
         with get_db() as (_conn, cur):
             cur.execute(
                 "UPDATE Hold_Sales SET status = 'COMPLETED', completed_at = %s, updated_at = %s, "
@@ -259,7 +255,7 @@ def cancel_hold(hold_id, employee_id):
             cur.execute(
                 "UPDATE Hold_Sales SET status = 'CANCELLED', updated_at = %s "
                 "WHERE id = %s AND employee_id = %s AND status IN ('HELD','RESUMED')",
-                (_now(), hold_id, employee_id),
+                (business_timestamp(), hold_id, employee_id),
             )
             if cur.rowcount == 0:
                 return False, "This held sale could not be cancelled."

@@ -8,16 +8,6 @@ panel, so a cashier had to scroll to type the cash handed over.
 import pytest
 from PySide6.QtCore import QPoint, QRect, QThreadPool
 from PySide6.QtWidgets import QScrollArea
-from tests.test_recording_review import owner  # noqa: F401  (fixture)
-
-
-@pytest.fixture
-def styled(qapp):
-    from ui.theme.theme_manager import ThemeManager
-    yield ThemeManager
-    ThemeManager.set_font_scale(1, save=False)
-    ThemeManager.set_theme('light', save=False)
-    qapp.setStyleSheet('')
 
 
 def _inside(widget, container):
@@ -26,7 +16,7 @@ def _inside(widget, container):
 
 
 @pytest.mark.parametrize('width,height,scale', [(1280, 720, 1.0), (1366, 768, 1.25), (1024, 768, 1.0)])
-def test_checkout_controls_and_sign_out_stay_on_screen(owner, admin_emp_id, qtbot, qapp, styled, width, height, scale):  # noqa: F811
+def test_checkout_controls_and_sign_out_stay_on_screen(owner, admin_emp_id, qtbot, qapp, styled, width, height, scale):
     from core.cash_session_service import open_session
     from ui.app.main_window import MainWindow
     from ui.screens.pos_screen import POSScreen
@@ -68,7 +58,7 @@ def test_checkout_controls_and_sign_out_stay_on_screen(owner, admin_emp_id, qtbo
     qtbot.waitUntil(lambda: QThreadPool.globalInstance().activeThreadCount() == 0, timeout=10000)
 
 
-def test_large_screen_keeps_full_size_layout(owner, qtbot, qapp, styled):  # noqa: F811
+def test_large_screen_keeps_full_size_layout(owner, qtbot, qapp, styled):
     from ui.screens.pos_screen import POSScreen
     qapp.setStyleSheet(styled.build_qss('light', 1.0))
     pos = POSScreen(show_message_box=False)
@@ -86,7 +76,7 @@ def test_large_screen_keeps_full_size_layout(owner, qtbot, qapp, styled):  # noq
 
 
 @pytest.mark.parametrize('width,height,scale', [(1280, 720, 1.0), (1366, 768, 1.25), (1024, 768, 1.0)])
-def test_return_buttons_stay_on_screen(owner, qtbot, qapp, styled, width, height, scale):  # noqa: F811
+def test_return_buttons_stay_on_screen(owner, qtbot, qapp, styled, width, height, scale):
     """Field test (v2.5.1): Clear and Process Return were cut off at the bottom
     of the scrolling return summary on 720-768 px screens."""
     from ui.app.main_window import MainWindow
@@ -111,7 +101,7 @@ def test_return_buttons_stay_on_screen(owner, qtbot, qapp, styled, width, height
 
 
 @pytest.mark.parametrize('width,height,scale', [(1280, 720, 1.0), (1366, 768, 1.25)])
-def test_cart_unit_box_shows_whole_pack_name(owner, qtbot, qapp, styled, width, height, scale):  # noqa: F811
+def test_cart_unit_box_shows_whole_pack_name(owner, qtbot, qapp, styled, width, height, scale):
     """Code review: the unit box was capped at 12 characters, so "Strip (10
     tablets)" showed as "Strip (10 ta…" and the cashier could not read the pack."""
     from PySide6.QtWidgets import QComboBox
@@ -142,7 +132,7 @@ def test_cart_unit_box_shows_whole_pack_name(owner, qtbot, qapp, styled, width, 
 
 
 @pytest.mark.parametrize('panel_width,expected', [(1690, "Cash received:"), (1024, "Received:")])
-def test_cash_label_keeps_its_wording_after_totals_change(owner, qtbot, qapp, styled, panel_width, expected):  # noqa: F811
+def test_cash_label_keeps_its_wording_after_totals_change(owner, qtbot, qapp, styled, panel_width, expected):
     """Code review: a total update reset the narrow "Received:" label to the long
     one, and Exact Cash hid the amount being taken."""
     from ui.screens.pos_screen import POSScreen

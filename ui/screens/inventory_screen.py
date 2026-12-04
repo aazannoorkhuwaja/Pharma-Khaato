@@ -20,7 +20,7 @@ from ui.widgets.responsive import configure_dialog, flexible_side_panel
 from ui.app.async_tasks import AsyncTaskRunner
 
 from controllers.inventory_controller import InventoryController
-from controllers.inventory_controller import business_date
+from controllers.shop_clock import shop_qdate
 
 _INVENTORY_CONTROLLER = InventoryController()
 
@@ -577,14 +577,14 @@ class InventoryScreen(QWidget):
             month = self.cmb_expiry_precision.currentData() == "MONTH"
             form.setRowVisible(self.txt_expiry_month, month)
             form.setRowVisible(self.dt_expiry, not month)
-            today = QDate.fromString(business_date().isoformat(), "yyyy-MM-dd")
+            today = shop_qdate()
             self.dt_expiry.calendarWidget().setCurrentPage(today.year(), today.month())
         self.cmb_expiry_precision.currentIndexChanged.connect(update_expiry_rows)
         update_expiry_rows()
 
         self.dt_mfg = QDateEdit()
         self.dt_mfg.setCalendarPopup(True)
-        self.dt_mfg.setDate(QDate.fromString(business_date().isoformat(), "yyyy-MM-dd"))
+        self.dt_mfg.setDate(shop_qdate())
         self.dt_mfg.setEnabled(False)
         self.chk_mfg_known = QCheckBox("Manufacture date is known")
         self.chk_mfg_known.toggled.connect(self.dt_mfg.setEnabled)
@@ -1086,7 +1086,7 @@ class InventoryScreen(QWidget):
 
         manufacture_date = self.dt_mfg.date()
         expiry_date = self.dt_expiry.date()
-        today = QDate.fromString(business_date().isoformat(),"yyyy-MM-dd")
+        today = shop_qdate()
 
         if self.chk_mfg_known.isChecked() and manufacture_date > today:
             show_toast(self, "Manufacture date cannot be in the future.", ToastType.WARNING)

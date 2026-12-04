@@ -144,7 +144,6 @@ def test_long_names_and_address_wrap_instead_of_being_cut(monkeypatch):
     and a long shop address lost its city."""
     keys = [row[0] for row in receipt_service.get_receipt_template_options()]
     for key in keys:
-        _mock_settings(monkeypatch, key)
         monkeypatch.setattr(receipt_service.SettingsService, "get_many", staticmethod(
             lambda wanted, defaults=None: {k: {
                 "receipt_template": key, "pharmacy_name": "Demo Pharmacy",

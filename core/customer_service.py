@@ -165,8 +165,9 @@ def get_customer_debt_aging(customer_ref):
                     'JOIN Receipt r ON r.purchase_id=k.purchase_id WHERE k.customer_id=%s AND k.amount_due>0', (ref,))
         rows = cur.fetchall()
     buckets = {'0_30': Decimal('0'), '31_60': Decimal('0'), '61_plus': Decimal('0')}
+    today = business_date()  # one date for every row, even across midnight
     for due, sale_date in rows:
-        age = (business_date()-date.fromisoformat(str(sale_date)[:10])).days
+        age = (today-date.fromisoformat(str(sale_date)[:10])).days
         buckets['0_30' if age <= 30 else '31_60' if age <= 60 else '61_plus'] += Decimal(str(due))
     return {key: float(value) for key,value in buckets.items()}
 

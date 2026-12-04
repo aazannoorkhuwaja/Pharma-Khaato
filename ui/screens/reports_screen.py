@@ -8,7 +8,6 @@ from PySide6.QtWidgets import (
     QTableWidget, QTableWidgetItem, QHeaderView, QDateEdit, QFileDialog,
     QMessageBox, QTabWidget,
 )
-from PySide6.QtCore import QDate
 
 from ui.theme.tokens import ThemeTokens
 from ui.widgets.card import Card
@@ -18,7 +17,7 @@ from ui.widgets.toast import ToastType, show_toast
 from ui.widgets.table_polish import polish_table
 from ui.app.async_tasks import AsyncTaskRunner
 from controllers.reports_controller import ReportsController
-from controllers.shop_clock import shop_today
+from controllers.shop_clock import shop_qdate, shop_today
 
 _REPORTS_CONTROLLER = ReportsController()
 
@@ -42,8 +41,7 @@ class ReportsScreen(QWidget):
             "Review real sales, collections and stock risks before making decisions."
         )
         self.dt_picker = QDateEdit()
-        today = shop_today()
-        self.dt_picker.setDate(QDate(today.year, today.month, today.day))
+        self.dt_picker.setDate(shop_qdate())
         self.dt_picker.setCalendarPopup(True)
         self.dt_picker.setAccessibleName("Report date")
         self.dt_picker.dateChanged.connect(self._refresh_financials)

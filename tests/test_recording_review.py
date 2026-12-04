@@ -1,19 +1,8 @@
 """Regression coverage for the fifteen pharmacy recording findings."""
 import pytest
-from PySide6.QtCore import QDate, QThreadPool, Qt
+from PySide6.QtCore import QDate, Qt
 from PySide6.QtWidgets import QScrollArea, QFormLayout, QLabel
 from PySide6.QtGui import QPalette
-
-
-@pytest.fixture
-def owner(qapp, seeded_shop, admin_emp_id, qtbot):
-    from ui.app.state.session_state import SessionState
-    state = SessionState.get_instance()
-    state.set_user({'id': admin_emp_id, 'username': 'admin', 'occupation': 'Admin'})
-    yield state
-    qtbot.waitUntil(lambda: QThreadPool.globalInstance().activeThreadCount() == 0, timeout=10000)
-    qapp.processEvents()
-    state.clear_user()
 
 
 def settle(qtbot, widget):

@@ -5,19 +5,12 @@ cashier, and the screen list granted every screen when no user was signed in.
 """
 from types import SimpleNamespace
 
-
-def _cashier(admin_emp_id):
-    from core.auth_service import create_employee
-    from core.db_engine import get_db
-    assert create_employee("till", "counterpass", "Test", "Cashier", "Salesman", actor_id=admin_emp_id)[0]
-    with get_db() as (_conn, cur):
-        cur.execute("SELECT Employee_id FROM Employee WHERE username='till'")
-        return int(cur.fetchone()[0])
+from tests.test_counter_drawer import _staff
 
 
 def test_cashier_cannot_change_stock_through_core_services(seeded_shop, admin_emp_id):
     from core.inventory_service import add_batch, update_product, set_batch_count, register_product, register_supplier
-    cashier = _cashier(admin_emp_id)
+    cashier = _staff(admin_emp_id, "till", "Salesman")
     cur = seeded_shop.get_conn().cursor()
     cur.execute("SELECT quantity FROM Batch WHERE id=1")
     before = cur.fetchone()[0]

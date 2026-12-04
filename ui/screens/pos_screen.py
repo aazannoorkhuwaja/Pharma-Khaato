@@ -59,6 +59,8 @@ class POSScreen(QWidget):
         self._sale_generation = 0
         self._submitted_terms = []
         self._product_submit_active = False
+        self._displayed_total = 0.0
+        self._narrow_cash_panel = False
         self.search_catalog_model = ProductCatalogModel(self)
 
         self.search_timer = QTimer(self)
@@ -374,7 +376,6 @@ class POSScreen(QWidget):
             button.setObjectName("paymentOption")
             button.setCheckable(True)
             button.setMinimumWidth(0)
-            button.setMinimumHeight(58)
             button.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
             button.setAccessibleName(display_label)
             button.setToolTip(
@@ -439,13 +440,9 @@ class POSScreen(QWidget):
         self.chk_exact_cash.setChecked(True)
         self.chk_exact_cash.setToolTip("The customer pays exactly the amount due")
         self.chk_exact_cash.toggled.connect(self._on_payment_method_changed)
-        fin_layout.addWidget(self.chk_exact_cash)
-        fin_layout.addLayout(cash_row)
         fin_layout.addSpacing(8)
         fin_layout.addWidget(self.lbl_tax)
 
-        fin_layout.removeWidget(self.chk_exact_cash)
-        fin_layout.removeItem(cash_row)
         # Cash received sits with Total, Change and Complete Sale, outside the
         # scrolling summary, so a cashier never scrolls to type the cash handed
         # over on a short laptop screen.
@@ -585,7 +582,7 @@ class POSScreen(QWidget):
         wide = self.width() >= 1000 and self.height() >= 610 and scale <= 1.1
         self.search_toolbar.setDirection(QBoxLayout.Direction.LeftToRight if self.width() >= 950 else QBoxLayout.Direction.TopToBottom)
         self.context_row.setDirection(QBoxLayout.Direction.LeftToRight)
-        columns = 5 if self._reference_right_card.width() >= 380 and scale <= 1.1 else 3
+        columns = 5 if panel_width >= 380 and scale <= 1.1 else 3
         if columns != self._reference_columns:
             self._reference_columns = columns
             for index, button in enumerate(self.payment_choice_buttons):
@@ -727,10 +724,9 @@ class POSScreen(QWidget):
         exact = self.chk_exact_cash.isChecked()
         self.spn_cash_received.setEnabled(is_cash and not exact)
         self.lbl_cash_received.setEnabled(is_cash)
-        self.chk_exact_cash.setVisible(is_cash)
         self.spn_cash_received.setVisible(is_cash and not exact)
-        # With Exact Cash ticked the label confirms the amount being taken.
-        self.lbl_cash_received.setVisible(is_cash)
+        # Exact Cash and the cash label live in cash_entry; with Exact Cash
+        # ticked the label confirms the amount being taken.
         self.cash_entry.setVisible(is_cash)
         self.lbl_change.setVisible(is_cash)
         self.btn_add_customer.setVisible(True)
@@ -1133,8 +1129,9 @@ class POSScreen(QWidget):
             combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
             combo.setIconSize(QSize(0, 0))
             combo.setMinimumContentsLength(max(4, len(combo.itemText(selected))))
-            combo.view().setMinimumWidth(max(combo.fontMetrics().horizontalAdvance(combo.itemText(i))
-                                             for i in range(combo.count())) + 32)
+            if len(units) > 1:  # a single-unit box is disabled and never opens
+                combo.view().setMinimumWidth(max(combo.fontMetrics().horizontalAdvance(combo.itemText(i))
+                                                 for i in range(combo.count())) + 32)
             combo.setCurrentIndex(selected)
             combo.setEnabled(len(units) > 1 and not self.session.pending_checkout)
             combo.currentIndexChanged.connect(lambda _index, row=row, combo=combo: self._change_cart_unit(row, combo.currentData()))
@@ -1191,9 +1188,9 @@ class POSScreen(QWidget):
 
     def _update_cash_label(self):
         """One place for the cash label, so a total update keeps the narrow wording."""
-        narrow = getattr(self, "_narrow_cash_panel", False)
+        narrow = self._narrow_cash_panel
         if self.chk_exact_cash.isChecked():
-            amount = f"Rs. {getattr(self, '_displayed_total', 0.0):,.2f}"
+            amount = f"Rs. {self._displayed_total:,.2f}"
             self.lbl_cash_received.setText(f"Exact cash: {amount}" if narrow else f"Receiving exact cash: {amount}")
         else:
             self.lbl_cash_received.setText("Received:" if narrow else "Cash received:")

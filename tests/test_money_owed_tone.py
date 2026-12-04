@@ -8,15 +8,6 @@ the NTN and licence boxes instead of leaving them empty with their hints.
 import pytest
 from PySide6.QtCore import QThreadPool
 from PySide6.QtGui import QColor
-from tests.test_recording_review import owner  # noqa: F401  (fixture)
-
-
-@pytest.fixture
-def styled(qapp):
-    from ui.theme.theme_manager import ThemeManager
-    yield ThemeManager
-    ThemeManager.set_theme('light', save=False)
-    qapp.setStyleSheet('')
 
 
 _ITEM = {"prod_id": 1, "name": "TestMed", "price": 100.0, "batch_id": 1, "expiry_date": "2099-01-01",
@@ -29,7 +20,7 @@ def _background(label):
 
 
 @pytest.mark.parametrize('mode', ['light', 'dark'])
-def test_short_payment_is_not_shown_on_success_green(owner, qtbot, qapp, styled, mode):  # noqa: F811
+def test_short_payment_is_not_shown_on_success_green(owner, qtbot, qapp, styled, mode):
     from ui.screens.pos_screen import POSScreen
     from ui.theme.tokens import ThemeTokens
     styled.set_theme(mode, save=False)
@@ -59,7 +50,7 @@ def test_short_payment_is_not_shown_on_success_green(owner, qtbot, qapp, styled,
     qtbot.waitUntil(lambda: QThreadPool.globalInstance().activeThreadCount() == 0, timeout=10000)
 
 
-def test_dues_added_after_part_payment_use_warning_tone(owner, qtbot, qapp, styled):  # noqa: F811
+def test_dues_added_after_part_payment_use_warning_tone(owner, qtbot, qapp, styled):
     from ui.screens.pos_screen import POSScreen
     qapp.setStyleSheet(styled.build_qss('light', 1.0))
     pos = POSScreen(show_message_box=False)
@@ -76,7 +67,7 @@ def test_dues_added_after_part_payment_use_warning_tone(owner, qtbot, qapp, styl
     qtbot.waitUntil(lambda: QThreadPool.globalInstance().activeThreadCount() == 0, timeout=10000)
 
 
-def test_settings_hide_unset_markers(owner, qtbot):  # noqa: F811
+def test_settings_hide_unset_markers(owner, qtbot):
     from ui.screens.settings_screen import SettingsScreen
     screen = SettingsScreen(show_message_box=False)
     qtbot.addWidget(screen)

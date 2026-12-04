@@ -168,7 +168,6 @@ class MainWindow(QMainWindow):
         # directly to on_logout(confirm_fn=None), otherwise that bool is bound
         # to confirm_fn and later called as a function.
         self.btn_logout.clicked.connect(lambda _checked=False: self.on_logout())
-        sidebar_layout.addWidget(self.btn_logout)
 
         # Secondary utilities remain available without crowding navigation.
         self.utility_menu = QMenu(self)
@@ -184,7 +183,6 @@ class MainWindow(QMainWindow):
         self.btn_tools.setMenu(self.utility_menu)
         # Tools and Sign Out stay pinned below the scrolling navigation, so a
         # short window (a 1080p laptop at 150% shows 1280x720) never hides them.
-        sidebar_layout.removeWidget(self.btn_logout)
         self.sidebar_footer = QWidget()
         self.sidebar_footer.setObjectName("sidebarFooter")
         footer_layout = QVBoxLayout(self.sidebar_footer)
@@ -248,12 +246,12 @@ class MainWindow(QMainWindow):
 
     def resizeEvent(self, event):
         self._apply_sidebar_density(event.size().width())
-        self._fit_sidebar_height(event.size().height())
+        self._fit_sidebar_height()
         super().resizeEvent(event)
 
-    def _fit_sidebar_height(self, height: int):
+    def _fit_sidebar_height(self):
         # The decorative mark is the first thing to give up on short windows.
-        self.pharmacy_mark.setVisible(self._sidebar_mode == "full" and height >= LayoutMetrics.SIDEBAR_MARK_MIN_HEIGHT)
+        self.pharmacy_mark.setVisible(self._sidebar_mode == "full" and self.height() >= LayoutMetrics.SIDEBAR_MARK_MIN_HEIGHT)
 
     def _apply_sidebar_density(self, width: int, force: bool = False):
         scale = ThemeManager.get_font_scale()
@@ -272,7 +270,7 @@ class MainWindow(QMainWindow):
             self.nav_buttons[key].setText(_qt_button_text(label))
         self.brand_label.setText("" if mode == "mini" else "Pharma-Khaato")
         self.brand_label.setVisible(mode != "mini")
-        self.pharmacy_mark.setVisible(mode == "full" and self.height() >= LayoutMetrics.SIDEBAR_MARK_MIN_HEIGHT)
+        self._fit_sidebar_height()
         self.btn_tools.setText("Tools" if mode == "mini" else "Shop Tools")
         self.sub_brand.setVisible(mode == "full")
         self.lbl_clock.setVisible(False)

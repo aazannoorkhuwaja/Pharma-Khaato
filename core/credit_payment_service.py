@@ -1,10 +1,11 @@
 """Durable account repayments, printed statements and auditable corrections."""
 from datetime import datetime
-from core.business_time import business_now, business_timezone
+from core.business_time import business_now, business_timestamp, business_timezone
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import re
 import uuid
 
+from core.cash_session_service import counter_cash_session, require_drawer_cash
 from core.db_engine import get_db
 from core.customer_service import resolve_customer_ref
 from core.logger import get_logger
@@ -30,7 +31,6 @@ def _token(value):
 
 
 def _cash_session(cur,employee_id,terminal_id=None):
-    from core.cash_session_service import counter_cash_session
     session_id=counter_cash_session(cur,employee_id,terminal_id)
     if session_id is None:
         raise ValueError('Open a cash shift on this counter before accepting or reversing a cash payment.')
@@ -84,7 +84,7 @@ def record_customer_payment(customer_ref,amount,employee_id,payment_method='Cash
             if not ledgers:
                 raise ValueError('This customer has no unpaid balance.')
             session_id=_cash_session(cur,employee_id,terminal_id) if method=='Cash' else None
-            now=business_now().strftime('%Y-%m-%d %H:%M:%S')
+            now=business_timestamp()
             cur.execute('INSERT INTO Credit_Payment_Operation(operation_id,customer_id,employee_id,amount,payment_method,note,ledger_id,created_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)',
                         (operation_id,ref,employee_id,float(amount_dec),method,note,ledger_id,now))
             remaining=amount_dec;ids=[]
@@ -162,14 +162,13 @@ def reverse_credit_payment(payment_id,employee_id,reason,*,operation_id=None,ter
             if _money(paid)<amount:
                 raise ValueError('The paid balance no longer supports reversing this payment. Review the account history.')
             session_id=_cash_session(cur,employee_id,terminal_id) if method=='Cash' else None
-            now=business_now().strftime('%Y-%m-%d %H:%M:%S')
+            now=business_timestamp()
             cur.execute('INSERT INTO Credit_Payment_Reversal(payment_id,operation_id,employee_id,session_id,amount,payment_method,created_at,reason) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)',
                         (payment_id,operation_id,employee_id,session_id,float(amount),method,now,reason))
             reversal_id=int(cur.lastrowid)
             cur.execute('UPDATE Customer_Khatoo SET amount_paid=%s,amount_due=%s WHERE id=%s',
                         (float(_money(paid)-amount),float(_money(due)+amount),khatoo_id))
             if method=='Cash':
-                from core.cash_session_service import require_drawer_cash
                 require_drawer_cash(cur,session_id,amount)
                 cur.execute("INSERT INTO Cash_Movement(session_id,employee_id,movement_type,amount,reason,created_at) VALUES (%s,%s,'CASH_OUT',%s,%s,%s)",
                             (session_id,employee_id,float(amount),f'Credit payment correction #{reversal_id}: {reason}',now))

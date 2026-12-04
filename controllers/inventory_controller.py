@@ -151,8 +151,3 @@ class InventoryController:
 
     def active_batches(self, limit=300):
         return self.model.active_batches(limit)
-
-
-def business_date():
-    from core.business_time import business_date as shop_date
-    return shop_date()

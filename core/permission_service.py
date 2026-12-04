@@ -88,3 +88,10 @@ def require_permission(employee_id: int, action: str) -> tuple[bool, str]:
     if role is None:
         return False, "Your staff account could not be verified. Sign in again."
     return False, "Your account does not have permission for this action."
+
+
+def ensure_permission(employee_id: int, action: str) -> None:
+    """Raise ValueError with the staff-facing reason when the action is not allowed."""
+    allowed, message = require_permission(employee_id, action)
+    if not allowed:
+        raise ValueError(message)

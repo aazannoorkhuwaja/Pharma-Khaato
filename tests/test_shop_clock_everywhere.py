@@ -9,10 +9,11 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-# Technical timestamps (backup/support file names, migration records, TLS
-# certificates) may use the PC clock; business dates may not.
+# Technical timestamps (backup/support file names, migration records) and the
+# database engine's old SQL date rewrites may use the PC clock; business dates
+# may not.
 _TECHNICAL = {"core/backup_service.py", "core/migration_manager.py", "core/support_service.py",
-              "core/lan_service.py", "core/business_time.py"}
+              "core/business_time.py", "core/db_engine.py"}
 
 
 def _os_clock_calls(path):
@@ -35,7 +36,7 @@ def test_no_business_code_reads_the_pc_clock():
     for folder in ("core", "controllers", "models", "ui"):
         for path in (ROOT / folder).rglob("*.py"):
             rel = path.relative_to(ROOT).as_posix()
-            if rel in _TECHNICAL or rel == "core/db_engine.py":
+            if rel in _TECHNICAL:
                 continue
             offenders += [f"{rel}:{line}" for line in _os_clock_calls(path)]
     assert offenders == []

@@ -14,6 +14,7 @@ import json
 from core.business_time import business_date, business_now
 from decimal import Decimal, ROUND_HALF_UP
 
+from core.cash_session_service import counter_cash_session, require_drawer_cash
 from core.db_engine import get_db
 from core.inventory_service import clear_inventory_cache
 from core.logger import get_logger
@@ -53,12 +54,6 @@ def _canonical_tender(value: str) -> str:
     if "khatoo" in key or key in {"credit", "credit (khatoo)"}:
         return "Khatoo Credit"
     return str(value or "Other").strip()
-
-
-def _active_cash_session(cur, employee_id: int, terminal_id="local") -> int | None:
-    """The drawer on this counter that pays the refund (see counter_cash_session)."""
-    from core.cash_session_service import counter_cash_session
-    return counter_cash_session(cur, employee_id, terminal_id)
 
 
 def _sale_header(cur, purchase_id: int):
@@ -196,13 +191,12 @@ def _allocate_credit_repayment_refunds(
         session_id = None
         if tender == "Cash":
             if cash_session_id is None:
-                cash_session_id = _active_cash_session(cur, employee_id, terminal_id)
+                cash_session_id = counter_cash_session(cur, employee_id, terminal_id)
             if cash_session_id is None:
                 raise ValueError(
                     "Open a cash shift on this counter before refunding a credit payment that was originally paid in cash."
                 )
             session_id = cash_session_id
-            from core.cash_session_service import require_drawer_cash
             require_drawer_cash(cur, session_id, refund_amount)
             cur.execute(
                 "INSERT INTO Cash_Movement "
@@ -453,10 +447,9 @@ def process_return(
             if refund_total == 0:
                 pass  # Stock-only return: never post a zero cash/refund transaction.
             elif original_tender == "Cash":
-                return_session_id = _active_cash_session(cur, employee_id, terminal_id)
+                return_session_id = counter_cash_session(cur, employee_id, terminal_id)
                 if return_session_id is None:
                     raise ValueError("Open a cash shift on this counter before paying a cash refund.")
-                from core.cash_session_service import require_drawer_cash
                 require_drawer_cash(cur, return_session_id, refund_total)
                 cur.execute(
                     "INSERT INTO Cash_Movement "

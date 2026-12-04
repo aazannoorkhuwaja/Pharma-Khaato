@@ -13,13 +13,10 @@ logger = get_logger("PharmaKhaatoInventory")
 
 def _require_manager(employee_id):
     """Named staff must hold inventory.manage. ``None`` marks internal callers
-    (first-run setup, practice data, supplier invoices that already checked)."""
-    if employee_id is None:
-        return
-    from core.permission_service import require_permission
-    allowed, reason = require_permission(employee_id, "inventory.manage")
-    if not allowed:
-        raise ValueError(reason)
+    (first-run setup, practice data)."""
+    if employee_id is not None:
+        from core.permission_service import ensure_permission
+        ensure_permission(employee_id, "inventory.manage")
 
 
 # In-memory TTL Cache (5 sec TTL for high concurrency UI responsiveness)

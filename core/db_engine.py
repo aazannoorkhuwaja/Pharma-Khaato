@@ -5,7 +5,6 @@ import sqlite3
 import threading
 from decimal import Decimal
 import contextlib
-from contextlib import contextmanager
 
 from core.logger import get_logger
 from core.path_manager import PathManager
@@ -34,7 +33,7 @@ def bounded_setting(name, default, minimum, maximum):
         return default
 
 
-@contextmanager
+@contextlib.contextmanager
 def database_guard():
     """Exclude maintenance while an operation is using the local store."""
     with _DB_GATE:
@@ -64,7 +63,7 @@ def close_all_connections():
         _THREAD_LOCAL.sqlite_path = None
 
 
-@contextmanager
+@contextlib.contextmanager
 def database_maintenance():
     """Drain managed transactions and close worker connections before replacement."""
     with _DB_GATE:
@@ -282,7 +281,7 @@ def _report_slow_transaction(started, began):
                    elapsed_ms, caller.f_code.co_name, os.path.basename(caller.f_code.co_filename), caller.f_lineno, waited)
 
 
-@contextmanager
+@contextlib.contextmanager
 def get_db(immediate=False):
     """Own one transaction; nested helpers never commit their caller's writes.
 
@@ -291,12 +290,11 @@ def get_db(immediate=False):
     """
     with _DB_GATE:
         conn = get_conn()
+        nested = conn.raw_conn.in_transaction
         cur = conn.cursor()
         started = time.monotonic()
         began = None
-        nested = True  # until known, never report a caller's transaction as ours
         try:
-            nested = conn.raw_conn.in_transaction
             savepoint = f"pk_nested_{time.monotonic_ns()}"
             if nested:
                 cur.execute(f"SAVEPOINT {savepoint}")

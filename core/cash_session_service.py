@@ -1,4 +1,4 @@
-from core.business_time import business_now
+from core.business_time import business_now, business_timestamp
 from decimal import Decimal, ROUND_HALF_UP, InvalidOperation
 import json
 import hashlib
@@ -7,7 +7,7 @@ import re
 from core.db_engine import get_db
 from core.logger import get_logger
 from core.audit_service import log_audit_event
-from core.permission_service import require_permission
+from core.permission_service import has_permission, require_permission
 
 logger = get_logger("PharmaKhaatoCashSession")
 
@@ -46,7 +46,7 @@ def open_session(employee_id, opening_cash=0.0, terminal_id=None, operation_id=N
             )
             if cur.fetchone():
                 raise ValueError("A cash shift is already open for this counter.")
-            now_str = business_now().strftime("%Y-%m-%d %H:%M:%S")
+            now_str = business_timestamp()
             cur.execute(
                 "INSERT INTO Cash_Register_Session (employee_id, opened_at, opening_cash, status, terminal_id) "
                 "VALUES (%s, %s, %s, 'OPEN', %s)",
@@ -111,7 +111,7 @@ def record_cash_movement(session_id, employee_id, movement_type, amount, reason=
                 raise ValueError("This cash shift belongs to another staff member or counter.")
             if movement_type in ("CASH_OUT", "REFUND"):
                 require_drawer_cash(cur, session_id, dec_amt)
-            now_str = business_now().strftime("%Y-%m-%d %H:%M:%S")
+            now_str = business_timestamp()
             cur.execute(
                 "INSERT INTO Cash_Movement (session_id, employee_id, movement_type, amount, reason, created_at) "
                 "VALUES (%s, %s, %s, %s, %s, %s)",
@@ -158,11 +158,11 @@ def counter_cash_session(cur, employee_id, terminal_id=None):
     seller's own shift and do not use this helper.
     """
     terminal = _terminal(terminal_id)
+    employee_id = int(employee_id)
     cur.execute("SELECT id FROM Cash_Register_Session WHERE employee_id=%s AND terminal_id=%s AND status='OPEN' "
-                "ORDER BY id DESC LIMIT 1", (int(employee_id), terminal))
+                "ORDER BY id DESC LIMIT 1", (employee_id, terminal))
     row = cur.fetchone()
-    from core.permission_service import has_permission
-    if not row and has_permission(int(employee_id), "cash.counter_shift"):
+    if not row and has_permission(employee_id, "cash.counter_shift"):
         cur.execute("SELECT id FROM Cash_Register_Session WHERE terminal_id=%s AND status='OPEN' ORDER BY id DESC LIMIT 1",
                     (terminal,))
         row = cur.fetchone()

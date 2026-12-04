@@ -13,6 +13,8 @@ from ui.theme.tokens import ThemeTokens
 from ui.theme.layout import LayoutMetrics
 from controllers.settings_controller import SettingsController
 
+from core.logger import get_logger
+
 _SETTINGS_CONTROLLER = SettingsController()
 _ICON_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "icons")
 
@@ -20,7 +22,7 @@ _ICON_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "icons")
 def _icon_url(name: str, dark: bool) -> str:
     """Absolute, forward-slash path for a bundled theme icon (Qt url() syntax)."""
     return os.path.join(_ICON_DIR, f"{name}-{'dark' if dark else 'light'}.svg").replace(os.sep, "/")
-from core.logger import get_logger
+
 
 logger = get_logger("PharmaKhaatoTheme")
 
@@ -204,7 +206,7 @@ class ThemeManager:
         # Soft backgrounds for money owed: green says "all good", so a short
         # payment or an amount added to dues must not sit on it.
         danger_lt, danger_fg = ("#3B1111", "#F87171") if is_dark else ("#FDECEC", "#B91C1C")
-        warn_lt, warn_fg     = ("#45290A", "#F59E0B") if is_dark else ("#FEF3E2", "#B45309")
+        warn_lt   = "#45290A" if is_dark else "#FEF3E2"
         r_sm      = t.RADIUS_SM
         # Stylesheet sub-controls draw no arrow unless given an image.
         arrow       = LayoutMetrics.scaled(10, scale)
@@ -247,7 +249,7 @@ class ThemeManager:
             font-weight: 700;
         }}
         QLabel#changeDue[uiTone="danger"] {{ background: {danger_lt}; color: {danger_fg}; }}
-        QLabel#changeDue[uiTone="warning"] {{ background: {warn_lt}; color: {warn_fg}; }}
+        QLabel#changeDue[uiTone="warning"] {{ background: {warn_lt}; color: {t.WARNING}; }}
         QPushButton#quantityStep {{
             min-width: {int(18 * scale)}px; max-width: {int(24 * scale)}px;
             min-height: {int(22 * scale)}px; padding: 0px;
@@ -638,7 +640,8 @@ class ThemeManager:
             width: {LayoutMetrics.scaled(24, scale)}px;
             border-left: 1px solid {bd_sub};
         }}
-        QComboBox::down-arrow, QDateEdit::down-arrow, QDateTimeEdit::down-arrow {{
+        QComboBox::down-arrow, QDateEdit::down-arrow, QDateTimeEdit::down-arrow,
+        QSpinBox::down-arrow, QDoubleSpinBox::down-arrow, QTimeEdit::down-arrow {{
             image: url("{arrow_down}");
             width: {arrow}px;
             height: {arrow}px;
@@ -663,11 +666,6 @@ class ThemeManager:
         }}
         QSpinBox::up-arrow, QDoubleSpinBox::up-arrow, QTimeEdit::up-arrow {{
             image: url("{arrow_up}");
-            width: {arrow}px;
-            height: {arrow}px;
-        }}
-        QSpinBox::down-arrow, QDoubleSpinBox::down-arrow, QTimeEdit::down-arrow {{
-            image: url("{arrow_down}");
             width: {arrow}px;
             height: {arrow}px;
         }}

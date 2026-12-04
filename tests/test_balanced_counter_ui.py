@@ -5,7 +5,7 @@ supplier, credit, recovery and LAN test suites independently.
 """
 from pathlib import Path
 
-from tests.test_recording_review import owner, settle  # noqa: F401
+from tests.test_recording_review import settle
 
 
 ROOT = Path(__file__).resolve().parents[1]
