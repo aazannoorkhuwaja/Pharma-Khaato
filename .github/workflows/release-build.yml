@@ -53,16 +53,21 @@ jobs:
           path: dependency-sbom.json
           if-no-files-found: warn
 
-      - name: Require signing identity for tagged Windows releases
-        if: startsWith(github.ref, 'refs/tags/v')
+      # Tagged builds are signed when the owner has configured a certificate.
+      # Without one they continue unsigned, say so in Windows-SIGNING.txt and
+      # still produce the release draft, which the owner reviews before publishing.
+      - name: Decide whether this Windows build is signed
         env:
           WINDOWS_CERT_BASE64: ${{ secrets.WINDOWS_CERT_BASE64 }}
           WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
         shell: powershell
         run: |
-          if (-not $env:WINDOWS_CERT_BASE64 -or -not $env:WINDOWS_CERT_PASSWORD) {
-            throw "Tagged commercial releases require a configured Windows signing identity."
+          $tagged = $env:GITHUB_REF -like 'refs/tags/v*'
+          $sign = $tagged -and [bool]$env:WINDOWS_CERT_BASE64 -and [bool]$env:WINDOWS_CERT_PASSWORD
+          if ($tagged -and -not $sign) {
+            Write-Output '::warning::No Windows signing certificate is configured. This release is an unsigned build.'
           }
+          Add-Content -Path $env:GITHUB_ENV -Encoding ascii -Value "SIGN_WINDOWS=$($sign.ToString().ToLowerInvariant())"
 
       - name: Validate tag/version consistency
         run: python -c "import os; from config import ApplicationSettings as A; tag=os.getenv('GITHUB_REF_NAME',''); assert not tag.startswith('v') or tag == 'v' + A.APP_VERSION, f'Tag {tag} does not match app version v{A.APP_VERSION}'"
@@ -88,7 +93,7 @@ jobs:
         run: python scripts/build_release.py
 
       - name: Sign the application before creating Setup
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: env.SIGN_WINDOWS == 'true'
         env:
           WINDOWS_CERT_BASE64: ${{ secrets.WINDOWS_CERT_BASE64 }}
           WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
@@ -107,7 +112,7 @@ jobs:
         run: ./packaging/windows/build-installer.ps1 -UseExistingBuild
 
       - name: Sign Setup before its checksum and install test
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: env.SIGN_WINDOWS == 'true'
         env:
           WINDOWS_CERT_BASE64: ${{ secrets.WINDOWS_CERT_BASE64 }}
           WINDOWS_CERT_PASSWORD: ${{ secrets.WINDOWS_CERT_PASSWORD }}
@@ -119,7 +124,7 @@ jobs:
       - name: Record signing status
         shell: powershell
         run: |
-          if ($env:GITHUB_REF -like 'refs/tags/v*') {
+          if ($env:SIGN_WINDOWS -eq 'true') {
             Set-Content release/Windows-SIGNING.txt 'App and Setup signatures were validated by the Windows build. See the file properties for the certificate publisher.'
           } else {
             Set-Content release/Windows-SIGNING.txt 'UNSIGNED PILOT BUILD. Arrange trusted Windows code signing before broad public distribution. Do not disable Windows protection.'

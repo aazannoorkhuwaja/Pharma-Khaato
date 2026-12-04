@@ -15,7 +15,7 @@ The Windows build can sign its app executable **before** packaging the installer
 
 For public Windows distribution, obtain a trusted Windows code-signing certificate. A repository owner can configure the GitHub Actions secrets `WINDOWS_CERT_BASE64` (the certificate's PFX content encoded as base64) and `WINDOWS_CERT_PASSWORD` using GitHub's secure settings. Never paste these values into an issue, chat, source file or release notes. Certificate/provider requirements vary; hardware-backed certificates may require a different signing service integration.
 
-Without configured signing, workflow artifacts are unsigned pilot builds and the generated release remains a draft. Signing does not guarantee that Windows SmartScreen has already established reputation. Never instruct testers to turn off antivirus or operating-system protection.
+Without a configured certificate, a tagged build continues unsigned: the run shows a warning, `Windows-SIGNING.txt` says the build is unsigned, and the draft is still created for the owner to review. Windows then shows an "unknown publisher" warning when the Setup is opened. Signing does not guarantee that Windows SmartScreen has already established reputation. Never instruct testers to turn off antivirus or operating-system protection.
 
 <!-- coderabbit-ai-generated:v1 -->
 
