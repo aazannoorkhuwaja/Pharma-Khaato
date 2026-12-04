@@ -1,83 +1,61 @@
 # Pharma Khaato
 
-**Offline-first pharmacy point-of-sale software for Windows and Linux.**
+An offline pharmacy checkout for Windows and Linux. Scan medicines, print bills, track stock by expiry date, and see what customers owe.
 
-[**Download**](https://github.com/aazannoorkhuwaja/Pharma-Khaato/releases/latest) · [First-use guide](docs/TRY_IT.md) · [Get help](https://github.com/aazannoorkhuwaja/Pharma-Khaato/issues/new/choose)
+[![CI on main](https://github.com/aazannoorkhuwaja/Pharma-Khaato/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/aazannoorkhuwaja/Pharma-Khaato/actions/workflows/ci.yml) [![Official release](https://img.shields.io/badge/release-2.5.1-blue)](https://github.com/aazannoorkhuwaja/Pharma-Khaato/releases/tag/v2.5.1) [![License MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-Make bills, check stock and expiry, record customer dues, and count the cash in your drawer.
+**[Download for Windows](https://github.com/aazannoorkhuwaja/Pharma-Khaato/releases/download/v2.5.1/Pharma-Khaato-2.5.1-Setup-Windows-x64.exe)** · **[Download for Ubuntu](https://github.com/aazannoorkhuwaja/Pharma-Khaato/releases/download/v2.5.1/Pharma-Khaato-2.5.1-linux-amd64.deb)** · [All packages and checksums](https://github.com/aazannoorkhuwaja/Pharma-Khaato/releases/tag/v2.5.1)
 
-Built and led by **Azaan Noor Khuwaja**, with contributions from **Atif Khan**.
+![Captioned practice-shop tour covering setup, shift opening, stock receiving, checkout, customer dues, returns, reports, staff, and recovery](docs/images/practice-counter-tour.gif)
 
-**Engineering overview:** A PySide6 desktop interface connects to Qt-independent Python services through controllers. SQLite (WAL) supports transactional checkout, expiry checks and FEFO stock allocation. [Architecture](docs/ARCHITECTURE.md) · [System flow diagram](docs/diagrams/pharma_khaato_system_flows.svg) · [Verification and acceptance](docs/REAL_WORLD_READINESS.md).
+## Install
 
-**Release readiness:** The application is an engineering build awaiting pharmacy and hardware acceptance; use practice data until those checks are complete.
+- **Windows 10 or 11, x64.** Open the downloaded Setup file, then launch Pharma Khaato from Start. The 2.5.1 installer is unsigned.
+- **Ubuntu, amd64.** From the download folder, run `sudo apt install ./Pharma-Khaato-2.5.1-linux-amd64.deb`, then launch `pharma-khaato`.
 
-## Install the app
+**Already using 2.5.0?** Verify your backup on a spare computer before upgrading. [Upgrade instructions](docs/UPGRADE_2_5_1.md)
 
-Open the [release downloads](https://github.com/aazannoorkhuwaja/Pharma-Khaato/releases). Choose the file for your computer:
+## Start or open a pharmacy
 
-| Computer | File to download | What to do |
-| --- | --- | --- |
-| Windows 10 or 11, 64-bit Intel/AMD | Ends in **Setup-Windows-x64.exe** | Double-click it, finish Setup, then open Pharma Khaato from your desktop. |
-| Ubuntu or Linux Mint, 64-bit Intel/AMD | Ends in **linux-amd64.deb** | Open it with your software installer, install, then open Pharma Khaato from the applications menu. |
-| Other compatible Linux desktops | Ends in **linux-x86_64.tar.gz** | Extract it and follow **START-HERE.html** inside. |
+| When you open the app | What to do |
+| --- | --- |
+| Start a new pharmacy | Launch **Pharma Khaato** on the new shop computer. On first launch, complete pharmacy setup and create the owner account. Enter only the tax and discount rates approved for your shop. |
+| Returning after an upgrade or reinstall | Sign in with your existing shop account. Reinstalling preserves the shop’s records. |
+| Starting fresh for training | Select **Create a fresh practice shop…** on the sign-in screen. On Windows you can also open **Pharma Khaato - Practice Shop** from Start. On Ubuntu run `pharma-khaato --practice --new` for a new practice shop. |
 
-**Python and Git are not needed.** Use the app download, not GitHub's “Source code” ZIP.
+**Own more than one pharmacy?** Set up each location on its own shop computer. On a shared PC with the default installation, use a separate Windows or Ubuntu user account for each pharmacy. Launch the regular app from that account, create the pharmacy and its owner login, and keep its backups separately. Version 2.5.1 has no in-app branch switcher or combined reporting. Shared counters connect to one pharmacy.
 
-If no stable release is listed yet, it is still being prepared. The owner can get a test build from [Build Windows and Linux installers](https://github.com/aazannoorkhuwaja/Pharma-Khaato/actions/workflows/release-build.yml): choose **Run workflow**, select **main**, and wait for every job to pass. Download **Windows-installer** or **Linux-installers** under **Artifacts**. Extract that ZIP, then use the Setup or Linux package inside. These test downloads last 30 days and do not publish a release.
+**Owner access.** While you still know your password, enter your owner username on the sign-in screen and choose **Owner recovery code** to create a code. Store it offline. Staff who lose access should ask the shop administrator for a password reset.
 
-Your friend only needs the installer and its **START-HERE** guide. Use practice records until the pharmacy checks below are complete.
+## Make your first practice sale
 
-## What can I do?
+1. In the practice shop, sign in and open a cash shift with Rs. 0.
+2. Add a practice supplier and medicine, then receive 100 practice tablets priced at Rs. 5 each. Set tax and discounts to zero for this example.
+3. In **New Sale**, sell three tablets to a walk-in customer and enter Rs. 100 cash received.
 
-- **Make a bill:** scan a barcode or search for a medicine.
-- **Sell different packs:** choose a tablet, strip, box or sealed pack.
-- **Take payment:** cash, card, Easypaisa, JazzCash or customer credit.
-- **Record dues:** see what a customer owes and record their payment.
-- **Check stock:** add stock, check expiry and record supplier bills.
-- **Handle returns:** find the original bill and return the right quantity.
-- **Count cash:** enter opening cash and count it again when closing.
-- **Keep a backup:** save a copy of shop records on another device.
+The bill should show **Rs. 15**, with **Rs. 85 change** and **97 tablets left**. [Step-by-step practice guide](docs/TRY_IT.md)
 
-Cash customers do not need to give their name, phone or CNIC. Leave them as **Walk-in**.
+## At the pharmacy
 
-After creating your owner account, **Prepare Your Shop** guides you through suppliers, medicines, opening stock and cash. You can reopen it from the sidebar.
+| Task | What to do |
+| --- | --- |
+| Receive stock | Select the medicine in **Inventory**, choose **Receive More Stock**, and enter the supplier invoice, printed lot, expiry, unit, and quantity. Check alerts for the affected lot. |
+| Make a sale | Scan or search in **New Sale**. Use **Walk-in** for an anonymous, fully paid sale. Review the discounts, tax, and final amount before confirming. |
+| Take a partial payment | Select a customer. For a Rs. 6,000 bill paid with Rs. 4,000 cash, clear **Exact Cash**, enter Rs. 4,000, and confirm Rs. 2,000 as customer due. Record later payments in **Khatoo**. |
+| Handle a return | In **Returns**, enter the sale number from the receipt or choose **Find my last sale** during the same sign-in. Review the amount and what should happen to the returned stock. |
+| Close a shift | Count the physical drawer, review any difference, close the shift, and sign out before handing the counter to another employee. |
 
-## First test at the pharmacy
+## Counters, backups, and troubleshooting
 
-Use a spare computer and practice records first. Keep the pharmacy's current billing system running for real customers.
+- **Shared counters.** One computer can bill offline. Multiple counters need the shop’s host computer and local network. Keep the SQLite database on the host. [Deployment guide](docs/DEPLOYMENT.md)
+- **Backup failed.** Keep the existing shop and last verified backup. Before upgrading, create an off-device backup and verify it restores on a spare computer. If verification keeps failing, contact support with the app version and exact error message.
+- **Receipt did not print.** Check whether the sale was saved. If it has a sale number, reprint the original receipt so the customer is charged only once.
+- **Reporting a problem.** Include the operating system, app version, and steps that led to the issue. Redact customer details and keep passwords and recovery codes private. [Support](SUPPORT.md)
 
-Follow [this short test](docs/TRY_IT.md). It gives you an example medicine, exact amounts to enter, and the stock and cash totals you should see.
+Use practice records while pharmacy and hardware acceptance is pending. [Site acceptance checklist](docs/PHARMACY_SITE_ACCEPTANCE.md)
 
-Use Windows 10 version 1809 or later, Windows 11, or Ubuntu 22.04/24.04 and compatible Linux desktops, on a 64-bit Intel/AMD computer. Test your own printer and scanner before real sales. ARM is not supported.
+## Guides and support
 
-## Does it need internet?
+[Operator guide](docs/OPERATOR_QUICK_START.md) · [Documentation](docs/README.md) · [Support](SUPPORT.md) · [Contributing and tests](CONTRIBUTING.md)
 
-**No, for billing on one computer.** More than one counter needs the main shop computer and local router running.
-
-Internet is only used for optional update checks. An update notice shows the fixes and lets you choose **Later** or open the download page. Nothing installs by itself. You can turn checks off in **About Pharma Khaato**.
-
-The interface is currently English. Urdu and Sindhi will be added after pharmacy feedback.
-
-## Need help?
-
-- [Try the app: a short pharmacy test](docs/TRY_IT.md)
-- [Daily use: simple steps](docs/OPERATOR_QUICK_START.md)
-- [What to check before real sales](docs/REAL_WORLD_READINESS.md)
-- [Report a problem](https://github.com/aazannoorkhuwaja/Pharma-Khaato/issues/new/choose)
-
-Tell us what you were trying to do, what happened, and the app version. Do not send passwords or customer records.
-
-## For developers
-
-[Setup and code checks](docs/DEVELOPER_WORKFLOW.md) · [Native builds](docs/DEPLOYMENT.md) · [Prepare a release](docs/RELEASING.md) · [Update publishing](docs/UPDATES.md) · [Architecture](docs/ARCHITECTURE.md) · [Contributing](CONTRIBUTING.md) · [Test record](docs/VALIDATION_2_4_0.md)
-
-[Credits](CREDITS.md) · [MIT License](LICENSE)
-
-For the Windows / Ubuntu pharmacy trial, follow [the simple shop checklist](docs/SHOP_TRIAL.md). <!-- coderabbit-ai-generated:v1 -->
-
-<!-- coderabbit-ai-generated-section:v1:a1033c519c65fedbbc2ffdfd5bb821c2e8e8af3055b37acfb86a63be4a623121 -->
-
-For the first 2.5.0 test release, use [the test handoff](docs/FIRST_TEST_RELEASE.md) and [release notes](docs/releases/2.5.0.md).
-
-<!-- /coderabbit-ai-generated:v1 -->
+Built by Azaan Noor Khuwaja with contributions from Atif Khan. [Credits](CREDITS.md) · [MIT license](LICENSE)
