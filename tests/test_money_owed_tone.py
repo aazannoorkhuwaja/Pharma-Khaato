@@ -67,6 +67,35 @@ def test_dues_added_after_part_payment_use_warning_tone(owner, qtbot, qapp, styl
     qtbot.waitUntil(lambda: QThreadPool.globalInstance().activeThreadCount() == 0, timeout=10000)
 
 
+def test_short_cash_notice_clears_once_the_payment_changes(owner, qtbot, qapp):
+    """Running the app: after a refused short payment, "Cash is short by Rs. 4.00"
+    stayed on screen after the customer was chosen and the bill changed, next to
+    a live amount that said something else."""
+    from ui.screens.pos_screen import POSScreen
+    pos = POSScreen(show_message_box=False)
+    qtbot.addWidget(pos)
+    qtbot.waitUntil(lambda: pos._tax_ready, timeout=10000)
+    pos._cash_shift_open = True
+    pos.session.add_to_cart(_ITEM)
+    pos.refresh_cart_display()
+    pos._select_payment_method(0)
+    pos.chk_exact_cash.setChecked(False)
+    pos.spn_cash_received.setValue(40)
+    pos.on_checkout()
+    assert pos.lbl_checkout_state.text().startswith("Cash is short by Rs. 60.00")
+    pos.refresh_payment_totals()  # nothing changed: the notice stays
+    assert not pos.lbl_checkout_state.isHidden()
+    pos.spn_cash_received.setValue(70)
+    assert pos.lbl_checkout_state.isHidden()
+    pos.on_checkout()
+    assert pos.lbl_checkout_state.text().startswith("Cash is short by Rs. 30.00")
+    pos.is_customer_verified = True
+    pos.selected_customer_cnic = "3520212345671"
+    pos.refresh_payment_totals()  # now a part payment added to dues
+    assert pos.lbl_checkout_state.isHidden()
+    qtbot.waitUntil(lambda: QThreadPool.globalInstance().activeThreadCount() == 0, timeout=10000)
+
+
 def test_settings_hide_unset_markers(owner, qtbot):
     from ui.screens.settings_screen import SettingsScreen
     screen = SettingsScreen(show_message_box=False)

@@ -1,6 +1,7 @@
 """Fast, keyboard-friendly pharmacy counter screen for Pharma-Khaato."""
 
 import copy
+import re
 from types import SimpleNamespace
 from decimal import Decimal, ROUND_HALF_UP
 
@@ -34,6 +35,20 @@ from ui.ux_copy import PAYMENT_OPTIONS
 _POS_CONTROLLER = POSController()
 
 
+
+_PACK_LABEL = re.compile(r"(.+?) \((\d+) [^)]*\)")
+
+
+def _box_unit_label(label: str) -> str:
+    """"Strip (10 tablets)" becomes "Strip (10)" in the cart's unit box.
+
+    The pack and its count stay readable while the medicine name keeps its
+    width on small screens; the base unit is listed beside it and the tooltip
+    carries the full name.
+    """
+    match = _PACK_LABEL.fullmatch(label)
+    return f"{match[1]} ({match[2]})" if match else label
+
 class POSScreen(QWidget):
     def __init__(self, parent=None, show_message_box: bool = True):
         super().__init__(parent)
@@ -61,6 +76,7 @@ class POSScreen(QWidget):
         self._product_submit_active = False
         self._displayed_total = 0.0
         self._narrow_cash_panel = False
+        self._notice_shortfall = None
         self.search_catalog_model = ProductCatalogModel(self)
 
         self.search_timer = QTimer(self)
@@ -1120,12 +1136,14 @@ class POSScreen(QWidget):
                 "price": item["price"]}]
             combo = QComboBox()
             combo.setAccessibleName(f"Selling unit for {item['name']}")
-            for unit in units:
-                combo.addItem(str(unit["label"]), unit)
+            for index, unit in enumerate(units):
+                combo.addItem(_box_unit_label(str(unit["label"])), unit)
+                combo.setItemData(index, str(unit["label"]), Qt.ItemDataRole.ToolTipRole)
             selected = next((i for i, unit in enumerate(units) if unit["code"] == item.get("unit_code", "base")), 0)
-            # Size the box to the whole chosen unit ("Strip (10 tablets)"), not
-            # the longest one, so names keep the width; the open list still
-            # shows every unit in full.
+            combo.setToolTip(str(units[selected]["label"]))
+            # Size the box to the whole chosen unit ("Strip (10)"), not the
+            # longest one, so names keep the width; the open list still shows
+            # every unit in full.
             combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
             combo.setIconSize(QSize(0, 0))
             combo.setMinimumContentsLength(max(4, len(combo.itemText(selected))))
@@ -1185,6 +1203,8 @@ class POSScreen(QWidget):
         self.lbl_change.setText(f"Add to customer dues: Rs. {shortfall:,.2f}" if partial else f"Short: Rs. {shortfall:,.2f}" if shortfall > 0 else f"Change: Rs. {change_due:,.2f}")
         # Short is an error; dues are a debt the customer agreed to; change is fine.
         set_tone(self.lbl_change, "warning" if partial else "danger" if shortfall > 0 else "success", "bold")
+        if self._notice_shortfall is not None and (partial or round(shortfall, 2) != self._notice_shortfall):
+            self._set_checkout_notice()  # the "Cash is short" notice no longer matches the bill
 
     def _update_cash_label(self):
         """One place for the cash label, so a total update keeps the narrow wording."""
@@ -1291,8 +1311,9 @@ class POSScreen(QWidget):
         self.cust_table.hide()
         self.refresh_cart_display()
 
-    def _set_checkout_notice(self, text="", tone="warning", *, previous_sale=False):
+    def _set_checkout_notice(self, text="", tone="warning", *, previous_sale=False, shortfall=None):
         self._notice_for_previous_sale = previous_sale
+        self._notice_shortfall = shortfall
         self.lbl_checkout_state.setText(text)
         self.lbl_checkout_state.setVisible(bool(text))
         set_tone(self.lbl_checkout_state, tone, "semibold")
@@ -1475,7 +1496,8 @@ class POSScreen(QWidget):
                         return
                     payment_method = "Cash + Khatoo"
                 else:
-                    self._set_checkout_notice(f"Cash is short by Rs. {amount_due-cash_received:,.2f}. Enter the cash received or use Exact Cash.", "danger")
+                    self._set_checkout_notice(f"Cash is short by Rs. {amount_due-cash_received:,.2f}. Enter the cash received or use Exact Cash.",
+                                              "danger", shortfall=round(amount_due - cash_received, 2))
                     self.spn_cash_received.setFocus()
                     return
         approval_token = None

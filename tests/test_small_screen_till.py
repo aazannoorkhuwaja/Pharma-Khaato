@@ -6,7 +6,7 @@ cut in half, and the cash-received box sat below the fold of a small scrolling
 panel, so a cashier had to scroll to type the cash handed over.
 """
 import pytest
-from PySide6.QtCore import QPoint, QRect, QThreadPool
+from PySide6.QtCore import QPoint, QRect, Qt, QThreadPool
 from PySide6.QtWidgets import QScrollArea
 
 
@@ -100,10 +100,12 @@ def test_return_buttons_stay_on_screen(owner, qtbot, qapp, styled, width, height
     qtbot.waitUntil(lambda: QThreadPool.globalInstance().activeThreadCount() == 0, timeout=10000)
 
 
-@pytest.mark.parametrize('width,height,scale', [(1280, 720, 1.0), (1366, 768, 1.25)])
+@pytest.mark.parametrize('width,height,scale', [(1280, 720, 1.0), (1366, 768, 1.25), (1024, 768, 1.0)])
 def test_cart_unit_box_shows_whole_pack_name(owner, qtbot, qapp, styled, width, height, scale):
     """Code review: the unit box was capped at 12 characters, so "Strip (10
-    tablets)" showed as "Strip (10 ta…" and the cashier could not read the pack."""
+    tablets)" showed as "Strip (10 ta…" and the cashier could not read the pack.
+    Running the app at 1024x768 then showed the full name taking the medicine
+    name's width ("Panadol …"), so the box shows "Strip (10)"."""
     from PySide6.QtWidgets import QComboBox
     from ui.screens.pos_screen import POSScreen
     styled.set_font_scale(scale, save=False)
@@ -121,12 +123,15 @@ def test_cart_unit_box_shows_whole_pack_name(owner, qtbot, qapp, styled, width, 
     for _ in range(3):
         qapp.processEvents()
     combo = pos.cart_table.cellWidget(0, 6)
-    assert isinstance(combo, QComboBox) and combo.currentText() == "Strip (10 tablets)"
+    assert isinstance(combo, QComboBox) and combo.currentText() == "Strip (10)"
+    assert combo.toolTip() == "Strip (10 tablets)"
+    assert [combo.itemData(i, Qt.ItemDataRole.ToolTipRole) for i in range(combo.count())] == ["tablet", "Strip (10 tablets)"]
     # The box reserves room for every character of the chosen unit. (Offscreen
     # fonts are narrower than the shop's, so pixel widths alone pass here even
     # when the real screen cuts the pack size off.)
-    assert combo.minimumContentsLength() >= len("Strip (10 tablets)")
-    assert combo.width() >= combo.fontMetrics().horizontalAdvance("Strip (10 tablets)")
+    assert combo.minimumContentsLength() >= len("Strip (10)")
+    assert combo.minimumContentsLength() < len("Strip (10 tablets)")
+    assert combo.width() >= combo.fontMetrics().horizontalAdvance("Strip (10)")
     pos.hide()
     qtbot.waitUntil(lambda: QThreadPool.globalInstance().activeThreadCount() == 0, timeout=10000)
 

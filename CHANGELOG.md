@@ -6,27 +6,29 @@ All notable product changes are recorded here. Dates refer to the engineering/re
 
 Money and access
 - Cash paid out (cash-out, cash refunds, credit-payment reversals) can no longer exceed the cash the counter's drawer should hold.
-- A pharmacist or owner can refund or reverse a payment at a counter where a cashier's shift is open; the drawer used is always that counter's open shift, never another counter's.
+- A pharmacist or owner can refund or reverse a payment at a counter where a cashier's shift is open; the drawer used is always that counter's open shift, never another counter's. Cashiers always use their own shift.
 - Stock changes (receiving, new products and suppliers, product edits, count corrections) check the staff member's permission inside the core services, not only on screen. With no signed-in user, no screen opens.
-- Failed sign-ins from counters on the shop network have their own lock, so guessing passwords over Wi-Fi cannot lock the owner out of the main computer. Owner access recovery clears both locks.
+- Failed password checks from counters on the shop network (sign-in and discount approval) have their own lock, so guessing passwords over Wi-Fi cannot lock the owner out of the main computer. Owner access recovery clears both locks.
+- A shop-network counter cannot use the name "local", which belongs to the main computer's drawer; a counter already signed in under that name must sign in again.
 - A network sale with no checkout identity is refused instead of being accepted as the text "None".
 
 Dates and speed
 - Every business date (reports, receipts, expiry checks, customer and approval records) follows shop time. Sign-in and the shop checklist warn when the PC's time zone differs from shop time.
 - Till name search uses the text index once instead of once per batch. On a 10,000-product catalog, searches that took 5-53 seconds now take 3-15 ms.
-- Transactions that hold the shared database lock long enough to stall other counters are logged with their caller (`PHARMA_KHAATO_SLOW_TRANSACTION_MS`, default 500 ms).
+- Transactions that hold the shared database lock long enough to stall other counters are logged with their caller and any time spent waiting for another program's lock (`PHARMA_KHAATO_SLOW_TRANSACTION_MS`, default 500 ms).
 
 Screens and receipts
 - The till fits 1280x720, 1366x768 at 125% text and 1024x768 screens without scrolling to pay: compact payment buttons, cash received and Complete Sale always visible, Sign Out pinned below the navigation, and two-line medicine names in the cart.
 - Clear and Process Return stay visible on short screens.
 - Number boxes, drop-downs and date fields show their arrows in both themes.
-- A short cash payment shows on red and an amount added to customer dues on amber, instead of on the green change box.
+- A short cash payment shows on red and an amount added to customer dues on amber, instead of on the green change box. The "Cash is short" notice clears once the cash or the bill changes.
+- The cart's unit box shows the pack and its count ("Strip (10)", full name in its tooltip), so medicine names keep their width on small screens.
 - Settings show empty shop-detail boxes with their hints instead of "NOT_CONFIGURED".
 - Receipts print full medicine names on a continuation line, and wrap long shop names, addresses and footers within the paper width.
 - The navigation scrollbar uses the sidebar's colours.
 - The receipt generator is split into one function per template, with output unchanged.
 
-Each fix above has a regression test, and each test fails on 2.5.1 except the guard for the owner-recovery lock reset.
+Each fix above has a regression test, and each test fails on 2.5.1 except the guard for the owner-recovery lock reset. The changes were also checked by launching the app at 1280x720, 1366x768 (100% and 125%, dark) and 1024x768: setup, sign-in, scanner and keyboard sales, a short payment, a credit sale and every screen.
 
 <!-- coderabbit-ai-generated:v1 -->
 
