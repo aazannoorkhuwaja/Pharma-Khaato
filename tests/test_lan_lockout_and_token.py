@@ -67,9 +67,28 @@ def test_manager_approval_guesses_from_network_do_not_lock_main_computer(lan_sho
     for _ in range(5):
         manager_id, _reason = client.call("ManagerAuthModel", "verify", "admin", "wrong-password")
         assert manager_id is None
-    # A counter cannot ask for the main computer's lock instead.
-    manager_id, _reason = client.call("ManagerAuthModel", "verify", "admin", "secret123", auth_origin="local")
+    manager_id, _reason = client.call("ManagerAuthModel", "verify", "admin", "secret123")
     assert manager_id is None  # the network lock now holds
+    # A counter has no way to ask for the main computer's lock instead.
+    with pytest.raises((ShopOperationError, ShopAuthorizationError)):
+        client.call("ManagerAuthModel", "verify", "admin", "secret123", auth_origin="local")
+    assert login_user("admin", "secret123") is not None
+
+
+def test_discount_gate_at_network_checkout_uses_the_network_lock(lan_shop):  # noqa: F811
+    """Simplify review: the network lock was picked by a parameter each service
+    had to pass along, and the discount gate used at checkout did not pass it.
+    Any password check made while serving a counter now uses the network lock."""
+    from core.auth_service import login_user
+    from core.manager_auth_service import enforce_discount_policy
+    from core.runtime_context import remote_request
+    token = remote_request.set(True)
+    try:
+        for _ in range(5):
+            allowed, _message = enforce_discount_policy(50, 100, "admin", "wrong-password")
+            assert not allowed
+    finally:
+        remote_request.reset(token)
     assert login_user("admin", "secret123") is not None
 
 
@@ -82,4 +101,11 @@ def test_network_counter_cannot_claim_main_computer_name(lan_shop):  # noqa: F81
             LanClient(lan_shop["url"], str(lan_shop["cert"]), name).login("till", "counterpass")
         with pytest.raises(ValueError):
             validate_connection(lan_shop["url"], str(lan_shop["cert"]), name)
-    assert LanClient(lan_shop["url"], str(lan_shop["cert"]), "Counter-9").login("till", "counterpass")
+    client = LanClient(lan_shop["url"], str(lan_shop["cert"]), "Counter-9")
+    assert client.login("till", "counterpass")
+    assert client.call("ManagerAuthModel", "discount_threshold_pct") is not None
+    # A sign-in made under that name before it was reserved stops working too.
+    with lan_shop["db"].get_db() as (_conn, cur):
+        cur.execute("UPDATE Shop_Session SET terminal_id='local' WHERE terminal_id='Counter-9'")
+    with pytest.raises(ShopAuthorizationError):
+        client.call("ManagerAuthModel", "discount_threshold_pct")

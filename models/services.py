@@ -310,13 +310,13 @@ class POSModel:
 
 
 class ManagerAuthModel:
-    def issue_discount_approval(self, username, password, operator_id, discount_amount, subtotal, auth_origin="local"):
+    def issue_discount_approval(self, username, password, operator_id, discount_amount, subtotal):
         from core.manager_auth_service import issue_discount_approval
-        return issue_discount_approval(username, password, operator_id, discount_amount, subtotal, auth_origin)
+        return issue_discount_approval(username, password, operator_id, discount_amount, subtotal)
 
-    def verify(self, username: str, password: str, auth_origin: str = "local"):
+    def verify(self, username: str, password: str):
         from core.manager_auth_service import verify_manager
-        return verify_manager(username, password, auth_origin)
+        return verify_manager(username, password)
 
     @property
     def discount_threshold_pct(self) -> float:

@@ -9,6 +9,7 @@ import sqlite3
 
 from core.db_engine import get_db, get_conn
 from core.logger import get_logger
+from core.runtime_context import remote_request
 
 logger = get_logger("PharmaKhaatoAuth")
 
@@ -194,7 +195,14 @@ def _lockout_key(username: str, origin: str) -> str:
 
 
 def login_user(username: str, password: str, *, origin: str = "local"):
-    """Authenticate an employee with persistent brute-force lockout protection."""
+    """Authenticate an employee with persistent brute-force lockout protection.
+
+    Every password check made while serving a shop-network counter (sign-in,
+    discount approval, owner recovery) counts against the network lock,
+    whichever service asked for it.
+    """
+    if remote_request.get():
+        origin = "lan"
     username = str(username).strip()
     lock_key = _lockout_key(username, origin)
     now = time.time()

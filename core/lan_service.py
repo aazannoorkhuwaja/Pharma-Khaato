@@ -20,6 +20,7 @@ from collections import deque
 from pathlib import Path
 
 from core.lan_client import json_value
+from core.lan_config import MAIN_COUNTER_NAME_TAKEN, is_main_counter_name
 
 _SAFE_ID = re.compile(r"[A-Za-z0-9_-]{1,80}\Z")
 
@@ -148,9 +149,8 @@ class ShopService:
         from core.db_engine import get_db
         if not _SAFE_ID.fullmatch(str(terminal_id)) or len(str(terminal_id)) > 64:
             raise ShopAPIError(400, "Choose a valid counter name.")
-        if str(terminal_id).lower() == "local":
-            # "local" is the main computer's own counter and drawer.
-            raise ShopAPIError(400, "Choose a counter name other than local; that name belongs to the main computer.")
+        if is_main_counter_name(terminal_id):
+            raise ShopAPIError(400, MAIN_COUNTER_NAME_TAKEN)
         if not isinstance(username, str) or not isinstance(password, str) or len(username) > 200 or len(password) > 1024:
             raise ShopAPIError(400, "Enter a valid staff username and password.")
         try:
@@ -181,7 +181,10 @@ class ShopService:
         with get_db() as (_conn, cur):
             cur.execute("SELECT s.employee_id,s.terminal_id,s.password_revision,s.expires_at,e.password FROM Shop_Session s JOIN Employee e ON e.Employee_id=s.employee_id WHERE s.token_hash=%s AND e.is_active=1", (_digest(token),))
             row = cur.fetchone()
-        if not row or float(row[3]) <= time.time() or not hmac.compare_digest(str(row[2]), _digest(str(row[4]))):
+        # A sign-in made under the main computer's counter name before that
+        # name was reserved ends here instead of lasting until it expires.
+        if (not row or float(row[3]) <= time.time() or is_main_counter_name(row[1])
+                or not hmac.compare_digest(str(row[2]), _digest(str(row[4])))):
             with self._mutation_lock:
                 for key in list(self._models):
                     if key[0] == _digest(token):
@@ -262,27 +265,26 @@ class ShopService:
             if args or kwargs:
                 raise ShopAPIError(400, "This shop setting does not take arguments.")
             return lambda: method, False
+        signature = inspect.signature(method)
         try:
-            bound = inspect.signature(method).bind(*args, **kwargs)
+            bound = signature.bind(*args, **kwargs)
         except TypeError as exc:
             raise ShopAPIError(400, "The counter sent invalid operation details.") from exc
         # Account reset's employee_id is the target; every other actor field is
         # verified against the session and then authoritatively supplied.
         target_employee = model_name == "AuthModel" and method_name in {"reset_password", "set_active"}
+        params = signature.parameters
         for field in ("employee_id", "operator_id", "actor_id"):
             if field == "employee_id" and target_employee:
                 continue
-            if field in inspect.signature(method).parameters:
+            if field in params:
                 supplied = bound.arguments.get(field, actor)
                 if supplied is not None and int(supplied) != actor:
                     raise ShopAPIError(403, "This request belongs to another staff member.")
                 bound.arguments[field] = actor
-        if "terminal_id" in inspect.signature(method).parameters:
+        if "terminal_id" in params:
             bound.arguments["terminal_id"] = session["terminal_id"]
-        if "auth_origin" in inspect.signature(method).parameters:
-            # Password checks made from a counter use the network sign-in lock.
-            bound.arguments["auth_origin"] = "lan"
-        if "operation_id" in inspect.signature(method).parameters and not bound.arguments.get("operation_id"):
+        if "operation_id" in params and not bound.arguments.get("operation_id"):
             bound.arguments["operation_id"] = request_id
         if model_name == "CashSessionModel" and "session_id" in bound.arguments:
             from core.db_engine import get_db

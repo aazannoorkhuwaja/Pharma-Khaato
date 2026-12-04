@@ -12,7 +12,7 @@ import secrets
 import sqlite3
 import time
 
-from core.business_time import business_now
+from core.business_time import business_timestamp
 from decimal import Decimal, ROUND_HALF_UP
 
 from core.auth_service import login_user
@@ -25,13 +25,11 @@ MANAGER_OCCUPATIONS = ("Admin", "Manager", "ADMIN", "MANAGER")
 DEFAULT_DISCOUNT_THRESHOLD_PCT = 10.0
 
 
-def verify_manager(username: str, password: str, auth_origin: str = "local"):
+def verify_manager(username: str, password: str):
     """
     Returns (manager_employee_id, display_name) when the credentials belong to
     an active Admin/Manager account, else (None, reason).
-    Does NOT create a session — authorization only. Requests from shop-network
-    counters pass auth_origin="lan" so wrong passwords count against the
-    network lock, not the main computer's.
+    Does NOT create a session — authorization only.
     """
     username = str(username).strip()
     if not username or not password:
@@ -39,7 +37,7 @@ def verify_manager(username: str, password: str, auth_origin: str = "local"):
 
     from core.audit_service import log_audit_event
     try:
-        row = login_user(username, password, origin=auth_origin)
+        row = login_user(username, password)
     except PermissionError as exc:
         log_audit_event(username, "MANAGER_AUTH_FAILED", "Manager approval rate limited.")
         return None, str(exc)
@@ -58,13 +56,13 @@ def _minor(value):
     return int(amount * 100)
 
 
-def issue_discount_approval(username, password, operator_id, discount_amount, subtotal, auth_origin="local"):
+def issue_discount_approval(username, password, operator_id, discount_amount, subtotal):
     """Issue an opaque five-minute approval for exactly one cashier/amount pair."""
     from core.permission_service import require_permission
     allowed, message = require_permission(operator_id, "pos.sell")
     if not allowed:
         return None, message
-    manager_id, who = verify_manager(username, password, auth_origin)
+    manager_id, who = verify_manager(username, password)
     if manager_id is None:
         return None, who
     try:
@@ -99,7 +97,7 @@ def validate_discount_approval(cur, token, operator_id, discount_amount, subtota
         if not manager or str(manager[0]).lower() not in {"admin", "administrator", "manager"}:
             return False, "The approving account is no longer a manager."
         cur.execute("UPDATE Manager_Approval SET used_at=%s WHERE token_hash=%s AND used_at IS NULL", (time.time(), digest))
-        cur.execute("INSERT INTO Audit_Log(timestamp,user_id,action,details) VALUES(%s,%s,'DISCOUNT_APPROVAL_USED',%s)", (business_now().strftime("%Y-%m-%d %H:%M:%S"),str(row[1]), f"Approved cashier {int(operator_id)} discount {_minor(discount_amount)} minor units."))
+        cur.execute("INSERT INTO Audit_Log(timestamp,user_id,action,details) VALUES(%s,%s,'DISCOUNT_APPROVAL_USED',%s)", (business_timestamp(),str(row[1]), f"Approved cashier {int(operator_id)} discount {_minor(discount_amount)} minor units."))
         return True, "Manager approval accepted."
     except (ValueError, ArithmeticError, sqlite3.Error):
         return False, "Manager approval could not be verified."

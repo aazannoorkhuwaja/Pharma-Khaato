@@ -25,6 +25,11 @@ def business_now():
     return datetime.now(business_timezone())
 
 
+def business_timestamp():
+    """Shop time as audit, cash and receipt records store it: "YYYY-MM-DD HH:MM:SS"."""
+    return business_now().strftime("%Y-%m-%d %H:%M:%S")
+
+
 def business_date():
     return business_now().date()
 
