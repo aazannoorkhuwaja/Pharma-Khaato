@@ -5,7 +5,7 @@ separately so the UI can still tell the truth about the full database while a
 large catalog is searched on demand.
 """
 
-from datetime import date, timedelta
+from datetime import timedelta
 
 from core.business_time import business_date
 from core.db_engine import get_db
@@ -40,15 +40,6 @@ def catalog_snapshot(product_limit: int = 400, alert_limit: int = 100) -> dict:
     today = business_date().isoformat()
     cutoff = (business_date() + timedelta(days=30)).isoformat()
 
-    empty = {
-        "products": [],
-        "total_products": 0,
-        "low_stock": [],
-        "low_stock_count": 0,
-        "near_expiry": [],
-        "near_expiry_count": 0,
-        "product_limit": product_limit,
-    }
     try:
         with get_db() as (_conn, cur):
             cur.execute("SELECT COUNT(*) FROM Products")

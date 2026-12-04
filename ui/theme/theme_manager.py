@@ -184,7 +184,6 @@ class ThemeManager:
         action_h  = LayoutMetrics.scaled(LayoutMetrics.PRIMARY_ACTION_HEIGHT, scale)
         row_pv    = max(4, int(7 * scale * density_ratio))
         row_ph    = max(8, int(10 * scale))
-        card_gap  = max(8, int(14 * scale * density_ratio))
         scroll_w  = max(8, int(10 * scale))
         sidebar_bg = "#152843" if not is_dark else "#0E1A2C"
         sidebar_hover = "#243C56" if not is_dark else "#1A3047"

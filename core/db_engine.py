@@ -1,9 +1,7 @@
 import os
 import sys
 import time
-import logging
 import sqlite3
-import platform
 import threading
 from decimal import Decimal
 from contextlib import contextmanager
@@ -11,7 +9,6 @@ from contextlib import contextmanager
 from core.logger import get_logger
 from core.path_manager import PathManager
 from core.migration_manager import MigrationManager
-from config import ApplicationSettings
 
 logger = get_logger("PharmaKhaatoDB")
 

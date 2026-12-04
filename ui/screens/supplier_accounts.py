@@ -4,7 +4,7 @@ from decimal import Decimal, ROUND_HALF_UP
 from PySide6.QtCore import QTimer, Qt
 from PySide6.QtWidgets import (QDialog,QVBoxLayout,QHBoxLayout,QFormLayout,QLabel,QPushButton,
     QLineEdit,QComboBox,QSpinBox,QDoubleSpinBox,QTableWidget,QTableWidgetItem,QHeaderView,
-    QMessageBox,QInputDialog,QScrollArea,QWidget,QLayout,QSizePolicy,QBoxLayout)
+    QInputDialog,QScrollArea,QWidget,QLayout,QBoxLayout)
 from controllers.inventory_controller import InventoryController
 from ui.app.async_tasks import AsyncTaskRunner
 from ui.widgets.responsive import configure_dialog

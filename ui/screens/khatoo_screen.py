@@ -143,14 +143,6 @@ class RecordPaymentDialog(QDialog):
             QMessageBox.critical(self, "Sign In Required", "Sign in again before recording a payment.")
             return
 
-        args = (
-            self.khatoo_id,
-            self.spn_amount.value(),
-            employee_id,
-            self.cmb_method.currentData() or self.cmb_method.currentText(),
-            self.txt_note.text().strip(),
-            self.operation_id,
-        )
         self._saving = True
         self.btn_confirm.setEnabled(False)
         self.btn_cancel.setEnabled(False)

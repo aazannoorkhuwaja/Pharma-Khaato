@@ -151,7 +151,7 @@ class RecoveryBundleDialog(QDialog):
 
 
 def run_recovery_tool():
-    app = QApplication.instance() or QApplication([sys.argv[0]])
+    _app = QApplication.instance() or QApplication([sys.argv[0]])  # keep alive while the dialog runs
     dialog = RecoveryBundleDialog()
     dialog.exec()
     return 0

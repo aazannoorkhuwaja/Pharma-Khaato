@@ -1,9 +1,7 @@
 from core.business_time import business_date, business_now
-import sqlite3
 import threading
 import uuid
-from dataclasses import dataclass, field
-from datetime import date, datetime
+from dataclasses import dataclass
 from decimal import Decimal, ROUND_HALF_UP, InvalidOperation
 from core.db_engine import get_conn, get_db
 from core.receipt_service import generate_invoice_file
@@ -548,7 +546,7 @@ def _execute_checkout(request):
         return result
     except (ValueError, TypeError, InvalidOperation, KeyError) as exc:
         return CheckoutResult(False,str(exc),outcome="rejected")
-    except Exception as exc:
+    except Exception:
         logger.exception("Checkout outcome could not be confirmed for token %s",request.checkout_token)
         return CheckoutResult(False,"The sale result could not be confirmed. Check this saved request before trying again.",outcome="unknown")
 

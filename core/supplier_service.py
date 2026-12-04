@@ -99,7 +99,7 @@ def receive_invoice(supplier_id,reference,lines,employee_id,*,operation_id,paid_
                 product=int(line['product_id'])
                 quantity=whole_quantity(line['quantity'])
                 unit=line.get('unit_code','base')
-                multiplier=resolve_unit(product,unit,cur=cur)['multiplier']
+                resolve_unit(product,unit,cur=cur)  # refuses a unit this product does not have
                 cost=Decimal(str(line['cost_per_unit']))
                 line_minor=_minor(cost*quantity)
                 bonus=whole_quantity(line.get('bonus_base_units',0),allow_zero=True)

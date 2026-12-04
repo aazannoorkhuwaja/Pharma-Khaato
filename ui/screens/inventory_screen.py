@@ -10,7 +10,6 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtCore import QDate, QTimer, Qt
 
-from ui.theme.tokens import ThemeTokens
 from ui.widgets.card import Card
 from ui.widgets.semantic_style import set_tone
 from ui.widgets.badge_pill import BadgePill

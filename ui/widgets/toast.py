@@ -9,7 +9,6 @@ Optional undo_callback: when provided, an "Undo" button is rendered inline.
 Clicking it cancels the auto-dismiss, hides the toast, and fires the callback.
 """
 
-import copy
 from PySide6.QtWidgets import QFrame, QLabel, QHBoxLayout, QPushButton, QGraphicsOpacityEffect
 from PySide6.QtCore import Qt, QTimer, QPropertyAnimation, QEasingCurve, QParallelAnimationGroup, QPoint
 from ui.theme.tokens import ThemeTokens
@@ -181,7 +180,6 @@ class Toast(QFrame):
         if self._anim_group and self._anim_group.state() == QParallelAnimationGroup.Running:
             self._anim_group.stop()
 
-        pw = self.parentWidget().width() if self.parentWidget() else 800
         curr_x = self.x()
 
         anim_pos = QPropertyAnimation(self, b"pos", self)

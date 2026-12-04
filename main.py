@@ -108,7 +108,7 @@ def main():
     if args.configure_network:
         from PySide6.QtWidgets import QApplication
         from ui.dialogs.counter_connection_dialog import configure_shop_connection
-        app = QApplication.instance() or QApplication([sys.argv[0]])
+        _app = QApplication.instance() or QApplication([sys.argv[0]])  # keep alive while the dialog runs
         if not configure_shop_connection():
             return 0
 

@@ -22,7 +22,7 @@ class AsyncWorker(QRunnable):
         try:
             res = self.fn(*self.args, **self.kwargs)
             self.signals.result.emit(res)
-        except Exception as e:
+        except Exception:
             import sys, traceback
             exctype, value = sys.exc_info()[:2]
             self.signals.error.emit((exctype, value, traceback.format_exc()))

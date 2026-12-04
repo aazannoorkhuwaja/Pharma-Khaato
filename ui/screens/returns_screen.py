@@ -6,7 +6,7 @@ import json
 import os
 import tempfile
 import uuid
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
@@ -18,7 +18,6 @@ from PySide6.QtWidgets import (
 from controllers.return_controller import ReturnController
 from ui.app.async_tasks import AsyncTaskRunner
 from ui.app.state.session_state import SessionState
-from ui.theme.tokens import ThemeTokens
 from ui.widgets.card import Card
 from ui.widgets.screen_header import ScreenHeader
 from ui.widgets.table_polish import polish_table
