@@ -137,3 +137,32 @@ def test_unavailable_configured_printer_fails_safely(monkeypatch):
         staticmethod(lambda key, default=None: "Missing Thermal Printer" if key == "preferred_printer" else default),
     )
     assert receipt_service.print_receipt_spooler("TEST RECEIPT") is False
+
+
+def test_long_names_and_address_wrap_instead_of_being_cut(monkeypatch):
+    """Field test (v2.5.1): "Augmentin 625mg Tablet" printed as "Augmentin 625mg T"
+    and a long shop address lost its city."""
+    keys = [row[0] for row in receipt_service.get_receipt_template_options()]
+    for key in keys:
+        _mock_settings(monkeypatch, key)
+        monkeypatch.setattr(receipt_service.SettingsService, "get_many", staticmethod(
+            lambda wanted, defaults=None: {k: {
+                "receipt_template": key, "pharmacy_name": "Demo Pharmacy",
+                "address": "Shop 4, Main Boulevard, Gulberg III, Lahore Cantonment",
+                "receipt_footer": "Medicines can be returned within 7 days with this receipt",
+            }.get(k, (defaults or {}).get(k, "")) for k in wanted}))
+        output = receipt_service.generate_invoice_text(
+            9, "Walk-in Customer",
+            [{"name": "Augmentin 625mg Tablet", "qty": 2, "price": 45.5},
+             {"name": "Amoxicillin 500mg Capsule", "qty": 1, "price": 12.0}],
+            total=103.0, tax=0.0, discount=0.0, payment_method="Cash", cashier_name="Admin")
+        width = 32 if key == "compact_58" else 42
+        lines = output.splitlines()
+        assert max(len(line) for line in lines) <= width, key
+        text = " ".join(" ".join(lines).split())
+        for words in ("Augmentin 625mg", "Tablet", "Amoxicillin 500mg", "Capsule",
+                      "Lahore Cantonment", "with this receipt"):
+            assert words in text, (key, words)
+        # Amounts stay on the item's first line, beside the start of its name.
+        first = next(line for line in lines if line.startswith("Augmentin"))
+        assert "91.00" in first or key == "compact_58"

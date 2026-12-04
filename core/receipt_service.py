@@ -1,4 +1,5 @@
 import os
+import textwrap
 from core.business_time import business_now
 from decimal import Decimal, ROUND_HALF_UP
 
@@ -100,6 +101,26 @@ def _center(text: str, width: int) -> str:
     return str(text or "")[:width].center(width)
 
 
+def _wrap(text, width: int) -> list[str]:
+    return textwrap.wrap(" ".join(str(text or "").split()), max(1, width), break_on_hyphens=False) or [""]
+
+
+def _centered(text: str, width: int) -> list[str]:
+    """Header and footer text over several centred lines instead of cut off."""
+    return [part.center(width) for part in _wrap(text, width)]
+
+
+def _item_name(item, column: int):
+    """An item name fitted to its column, carried onto indented lines below.
+
+    Names were cut at the column width, so "Augmentin 625mg Tablet" printed
+    without its strength. The patient and pharmacist need the whole name.
+    """
+    first, *rest = _wrap(item.get("name") or "Item", column)
+    more = _wrap(" ".join(rest), column - 1) if rest else []
+    return first, [" " + part for part in more]
+
+
 def _pair(left: str, right: str, width: int) -> str:
     left = str(left)
     right = str(right)
@@ -115,17 +136,17 @@ def _pharmacy_header(width: int, settings: dict, *, tax_focused: bool = False):
     p_lic = settings.get("license_number", "NOT_CONFIGURED")
     p_ntn = settings.get("ntn_number", "NOT_CONFIGURED")
 
-    lines = [_center(p_name, width)]
+    lines = _centered(p_name, width)
     if _is_valid_setting(p_slogan) and not tax_focused:
-        lines.append(_center(p_slogan, width))
+        lines.extend(_centered(p_slogan, width))
     if _is_valid_setting(p_address):
-        lines.append(_center(p_address, width))
+        lines.extend(_centered(p_address, width))
     if _is_valid_setting(p_phone):
-        lines.append(_center(f"Phone: {p_phone}", width))
+        lines.extend(_centered(f"Phone: {p_phone}", width))
     if _is_valid_setting(p_lic):
-        lines.append(_center(f"Licence: {p_lic}", width))
+        lines.extend(_centered(f"Licence: {p_lic}", width))
     if _is_valid_setting(p_ntn):
-        lines.append(_center(f"NTN: {p_ntn}", width))
+        lines.extend(_centered(f"NTN: {p_ntn}", width))
     return lines
 
 
@@ -202,11 +223,12 @@ def generate_invoice_text(
         lines.append(f"Pay: {payment_method}")
         lines.append(sep)
         for item in items:
-            name = str(item.get("name", "Item"))[:20]
+            name, more = _item_name(item, width)
             qty = int(item.get("qty", 1))
             price = Decimal(str(item.get("price", 0)))
             line_total = _item_total(item)
             lines.append(name)
+            lines.extend(more)
             lines.append(_pair(f" {qty} x {_rate(price)}", f"{line_total:.2f}", width))
         lines.append(sep)
         lines.append(_pair("TOTAL", f"Rs.{grand_total:.2f}", width))
@@ -229,11 +251,12 @@ def generate_invoice_text(
         lines.append(f"{'ITEM':<20}{'QTY':>4}{'PRICE':>8}{'AMT':>10}"[:width])
         lines.append(sep)
         for item in items:
-            name = str(item.get("name", "Item"))[:19]
+            name, more = _item_name(item, 19)
             qty = int(item.get("qty", 1))
             price = Decimal(str(item.get("price", 0)))
             line_total = _item_total(item)
             lines.append(f"{name:<20}{qty:>4}{_rate(price):>8}{line_total:>10.2f}"[:width])
+            lines.extend(more)
         lines.append(sep)
         lines.append(_pair("Subtotal", f"Rs. {subtotal:.2f}", width))
         if dec_discount:
@@ -261,11 +284,12 @@ def generate_invoice_text(
         lines.append(f"{'Product':<18} {'Qty':<4} {'Price':>8} {'Sub':>8}")
         lines.append(sep)
         for item in items:
-            name = str(item.get("name", "Item"))[:17]
+            name, more = _item_name(item, 17)
             qty = int(item.get("qty", 1))
             price = Decimal(str(item.get("price", 0)))
             line_total = _item_total(item)
             lines.append(f"{name:<18} {qty:<4} {_rate(price):>8} {line_total:>8.2f}")
+            lines.extend(more)
         lines.append(sep)
         lines.append(_pair("Subtotal", f"Rs.{subtotal:.2f}", width))
         lines.append(_pair("Discount", f"Rs.{dec_discount:.2f}", width))
@@ -291,11 +315,12 @@ def generate_invoice_text(
         lines.append(f"{'Description':<19}{'Qty':>4}{'Rate':>8}{'Amount':>11}"[:width])
         lines.append(sep)
         for item in items:
-            name = str(item.get("name", "Item"))[:18]
+            name, more = _item_name(item, 18)
             qty = int(item.get("qty", 1))
             price = Decimal(str(item.get("price", 0)))
             line_total = _item_total(item)
             lines.append(f"{name:<19}{qty:>4}{_rate(price):>8}{line_total:>11.2f}"[:width])
+            lines.extend(more)
         lines.append(sep)
         lines.append(_pair("Gross amount", f"Rs.{subtotal:.2f}", width))
         if dec_discount:
@@ -318,11 +343,12 @@ def generate_invoice_text(
         lines.append(f"{'Product':<18} {'Qty':<4} {'Price':>8} {'Sub':>8}")
         lines.append(sep)
         for item in items:
-            name = str(item.get("name", "Item"))[:17]
+            name, more = _item_name(item, 17)
             qty = int(item.get("qty", 1))
             price = Decimal(str(item.get("price", 0)))
             line_total = _item_total(item)
             lines.append(f"{name:<18} {qty:<4} {_rate(price):>8} {line_total:>8.2f}")
+            lines.extend(more)
         lines.append(sep)
         lines.append(_pair("Subtotal:", f"Rs.{subtotal:.2f}", width))
         if dec_discount:
@@ -338,7 +364,7 @@ def generate_invoice_text(
         lines.append(strong)
 
     if _is_valid_setting(footer):
-        lines.append(_center(footer, width))
+        lines.extend(_centered(footer, width))
     lines.append(_center("Thank You for Your Visit!", width))
     lines.append(strong)
     return "\n".join(lines)
