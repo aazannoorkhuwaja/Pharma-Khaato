@@ -574,7 +574,8 @@ class POSScreen(QWidget):
         panel_width = self._reference_right_card.width()
         self.cash_entry_layout.setDirection(
             QBoxLayout.Direction.LeftToRight if panel_width >= 330 else QBoxLayout.Direction.TopToBottom)
-        self.lbl_cash_received.setText("Cash received:" if panel_width >= 400 else "Received:")
+        self._narrow_cash_panel = panel_width < 400
+        self._update_cash_label()
         # Short screens: Clear Sale sits beside Complete Sale instead of below it.
         self.checkout_row.setDirection(
             QBoxLayout.Direction.LeftToRight if short else QBoxLayout.Direction.BottomToTop)
@@ -728,7 +729,8 @@ class POSScreen(QWidget):
         self.lbl_cash_received.setEnabled(is_cash)
         self.chk_exact_cash.setVisible(is_cash)
         self.spn_cash_received.setVisible(is_cash and not exact)
-        self.lbl_cash_received.setVisible(is_cash and not exact)
+        # With Exact Cash ticked the label confirms the amount being taken.
+        self.lbl_cash_received.setVisible(is_cash)
         self.cash_entry.setVisible(is_cash)
         self.lbl_change.setVisible(is_cash)
         self.btn_add_customer.setVisible(True)
@@ -1125,13 +1127,12 @@ class POSScreen(QWidget):
             for unit in units:
                 combo.addItem(str(unit["label"]), unit)
             selected = next((i for i, unit in enumerate(units) if unit["code"] == item.get("unit_code", "base")), 0)
-            # Size the box to the chosen unit, not the longest one; the open
-            # list still shows every unit in full.
-            # Hint the box from the chosen unit's text (in the stylesheet's
-            # scaled font), not the longest unit, so names keep the width.
+            # Size the box to the whole chosen unit ("Strip (10 tablets)"), not
+            # the longest one, so names keep the width; the open list still
+            # shows every unit in full.
             combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
             combo.setIconSize(QSize(0, 0))
-            combo.setMinimumContentsLength(max(4, min(12, len(combo.itemText(selected)))))
+            combo.setMinimumContentsLength(max(4, len(combo.itemText(selected))))
             combo.view().setMinimumWidth(max(combo.fontMetrics().horizontalAdvance(combo.itemText(i))
                                              for i in range(combo.count())) + 32)
             combo.setCurrentIndex(selected)
@@ -1182,14 +1183,20 @@ class POSScreen(QWidget):
         self.lbl_tax.setText(f"Tax ({tax_rate * 100:.2f}%): Rs. {tax_amount:,.2f}" if self._tax_ready else "Tax: checking settings…")
         self.lbl_total.setText(f"Total: Rs. {total_with_tax:,.2f}")
         shortfall = max(0.0, total_with_tax - cash_value)
-        if self.chk_exact_cash.isChecked():
-            self.lbl_cash_received.setText(f"Receiving exact cash: Rs. {total_with_tax:,.2f}")
-        else:
-            self.lbl_cash_received.setText("Cash received:")
+        self._update_cash_label()
         partial = shortfall > 0 and cash_value > 0 and self.is_customer_verified and self.selected_customer_cnic
         self.lbl_change.setText(f"Add to customer dues: Rs. {shortfall:,.2f}" if partial else f"Short: Rs. {shortfall:,.2f}" if shortfall > 0 else f"Change: Rs. {change_due:,.2f}")
         # Short is an error; dues are a debt the customer agreed to; change is fine.
         set_tone(self.lbl_change, "warning" if partial else "danger" if shortfall > 0 else "success", "bold")
+
+    def _update_cash_label(self):
+        """One place for the cash label, so a total update keeps the narrow wording."""
+        narrow = getattr(self, "_narrow_cash_panel", False)
+        if self.chk_exact_cash.isChecked():
+            amount = f"Rs. {getattr(self, '_displayed_total', 0.0):,.2f}"
+            self.lbl_cash_received.setText(f"Exact cash: {amount}" if narrow else f"Receiving exact cash: {amount}")
+        else:
+            self.lbl_cash_received.setText("Received:" if narrow else "Cash received:")
 
     def _change_cart_unit(self, row, unit):
         if self.session.pending_checkout or not (0 <= row < len(self.session.active_cart)):

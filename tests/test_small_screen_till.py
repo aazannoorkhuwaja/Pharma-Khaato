@@ -108,3 +108,60 @@ def test_return_buttons_stay_on_screen(owner, qtbot, qapp, styled, width, height
     assert screen.lbl_refund_preview.isVisible()
     window.hide()
     qtbot.waitUntil(lambda: QThreadPool.globalInstance().activeThreadCount() == 0, timeout=10000)
+
+
+@pytest.mark.parametrize('width,height,scale', [(1280, 720, 1.0), (1366, 768, 1.25)])
+def test_cart_unit_box_shows_whole_pack_name(owner, qtbot, qapp, styled, width, height, scale):  # noqa: F811
+    """Code review: the unit box was capped at 12 characters, so "Strip (10
+    tablets)" showed as "Strip (10 ta…" and the cashier could not read the pack."""
+    from PySide6.QtWidgets import QComboBox
+    from ui.screens.pos_screen import POSScreen
+    styled.set_font_scale(scale, save=False)
+    qapp.setStyleSheet(styled.build_qss('light', scale))
+    pos = POSScreen(show_message_box=False)
+    qtbot.addWidget(pos)
+    pos.resize(width - 220, height - 60)
+    pos.show()
+    units = [{"code": "base", "label": "tablet", "multiplier": 1, "price": 5.0},
+             {"code": "strip", "label": "Strip (10 tablets)", "multiplier": 10, "price": 50.0}]
+    pos.session.add_to_cart({"prod_id": 1, "name": "TestMed", "price": 50.0, "batch_id": 1,
+                             "expiry_date": "2099-01-01", "stock": 50, "lot_number": "A",
+                             "unit_code": "strip", "unit_label": "Strip (10 tablets)", "units": units})
+    pos.refresh_cart_display()
+    for _ in range(3):
+        qapp.processEvents()
+    combo = pos.cart_table.cellWidget(0, 6)
+    assert isinstance(combo, QComboBox) and combo.currentText() == "Strip (10 tablets)"
+    # The box reserves room for every character of the chosen unit. (Offscreen
+    # fonts are narrower than the shop's, so pixel widths alone pass here even
+    # when the real screen cuts the pack size off.)
+    assert combo.minimumContentsLength() >= len("Strip (10 tablets)")
+    assert combo.width() >= combo.fontMetrics().horizontalAdvance("Strip (10 tablets)")
+    pos.hide()
+    qtbot.waitUntil(lambda: QThreadPool.globalInstance().activeThreadCount() == 0, timeout=10000)
+
+
+@pytest.mark.parametrize('panel_width,expected', [(1690, "Cash received:"), (1024, "Received:")])
+def test_cash_label_keeps_its_wording_after_totals_change(owner, qtbot, qapp, styled, panel_width, expected):  # noqa: F811
+    """Code review: a total update reset the narrow "Received:" label to the long
+    one, and Exact Cash hid the amount being taken."""
+    from ui.screens.pos_screen import POSScreen
+    qapp.setStyleSheet(styled.build_qss('light', 1.0))
+    pos = POSScreen(show_message_box=False)
+    qtbot.addWidget(pos)
+    pos.resize(panel_width, 760)
+    pos.show()
+    pos._select_payment_method(0)
+    for _ in range(3):
+        qapp.processEvents()
+    pos.session.add_to_cart({"prod_id": 1, "name": "TestMed", "price": 10.0, "batch_id": 1,
+                             "expiry_date": "2099-01-01", "stock": 5, "lot_number": "A", "unit_code": "base"})
+    pos.chk_exact_cash.setChecked(True)
+    pos.refresh_payment_totals()
+    assert pos.lbl_cash_received.isVisible() and "10.00" in pos.lbl_cash_received.text()
+    pos.chk_exact_cash.setChecked(False)
+    pos.spn_cash_received.setValue(20)
+    pos.refresh_payment_totals()
+    assert pos.lbl_cash_received.text() == expected
+    pos.hide()
+    qtbot.waitUntil(lambda: QThreadPool.globalInstance().activeThreadCount() == 0, timeout=10000)
