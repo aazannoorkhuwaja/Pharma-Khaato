@@ -55,9 +55,10 @@ def test_checkout_controls_and_sign_out_stay_on_screen(owner, admin_emp_id, qtbo
     # An empty results card does not take rows from the cart.
     assert not pos.results_card.isVisible()
 
-    # CI on Windows: its wider controls did not fit beside Exact Cash, and the
-    # squeezed cash box ended up past the screen edge. With a large bill the
-    # cash label and amount box keep their full size, with or without Exact Cash.
+    # The row squeezed the cash box to 129 px at 125% text, cutting off typed
+    # amounts, and clipped "Exact cash: Rs. ..." on large bills. With a large
+    # bill the cash label and amount box keep their full size, with or without
+    # Exact Cash.
     pos.session.add_to_cart({"prod_id": 1, "name": "TestMed", "price": 123456.78, "batch_id": 1,
                              "expiry_date": "2099-01-01", "stock": 5, "lot_number": "A", "unit_code": "base"})
     for exact in (False, True):
@@ -160,11 +161,11 @@ def test_cart_unit_box_shows_whole_pack_name(owner, qtbot, qapp, styled, width, 
     qtbot.waitUntil(lambda: QThreadPool.globalInstance().activeThreadCount() == 0, timeout=10000)
 
 
-@pytest.mark.parametrize('panel_width,expected', [(1690, "Cash received:"), (1024, "")])
-def test_cash_label_keeps_its_wording_after_totals_change(owner, qtbot, qapp, styled, panel_width, expected):
+@pytest.mark.parametrize('panel_width', [1690, 1024])
+def test_cash_label_keeps_its_wording_after_totals_change(owner, qtbot, qapp, styled, panel_width):
     """Code review: a total update reset the narrow cash label to the long one,
-    and Exact Cash hid the amount being taken. On a narrow panel the Rs. box
-    sits beside Exact Cash with no label."""
+    and Exact Cash hid the amount being taken. The wording fitted to the panel
+    (which depends on the fonts) now survives total updates."""
     from ui.screens.pos_screen import POSScreen
     qapp.setStyleSheet(styled.build_qss('light', 1.0))
     pos = POSScreen(show_message_box=False)
@@ -180,9 +181,15 @@ def test_cash_label_keeps_its_wording_after_totals_change(owner, qtbot, qapp, st
     pos.refresh_payment_totals()
     assert pos.lbl_cash_received.isVisible() and "10.00" in pos.lbl_cash_received.text()
     pos.chk_exact_cash.setChecked(False)
+    for _ in range(3):
+        qapp.processEvents()
+    fitted = pos.lbl_cash_received.text()
+    assert fitted in ("Cash received:", "Received:", "")
+    assert pos.lbl_cash_received.isVisible() == bool(fitted)
     pos.spn_cash_received.setValue(20)
     pos.refresh_payment_totals()
-    assert pos.lbl_cash_received.text() == expected
-    assert pos.lbl_cash_received.isVisible() == bool(expected)
+    assert pos.lbl_cash_received.text() == fitted
+    if panel_width == 1690:
+        assert fitted == "Cash received:"
     pos.hide()
     qtbot.waitUntil(lambda: QThreadPool.globalInstance().activeThreadCount() == 0, timeout=10000)

@@ -1215,7 +1215,7 @@ class POSScreen(QWidget):
         cash) hides, since the Rs. box beside Exact Cash explains itself.
         Only if even that does not fit does the label take its own line.
         Measuring, rather than a fixed panel width, keeps the amount readable
-        at any text size and on Windows, whose controls are wider than Linux's.
+        at any text size and with any platform's fonts.
         """
         if self.chk_exact_cash.isChecked():
             amount = f"Rs. {self._displayed_total:,.2f}"

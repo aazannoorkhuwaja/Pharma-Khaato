@@ -72,12 +72,21 @@ def cash_shift(seeded_shop, admin_emp_id):
 
 @pytest.fixture
 def styled(qapp):
-    """The real theme manager; resets theme, text size and stylesheet afterwards."""
+    """The real theme manager and the app's Fusion style; resets theme, text size,
+    stylesheet and style afterwards.
+
+    The app sets Fusion on every platform (ui/app/application.py). Without it,
+    Windows runs measure the native Windows 11 style, whose spin boxes are about
+    100 px wider, so layout tests would check controls no shop ever sees.
+    """
     from ui.theme.theme_manager import ThemeManager
+    previous_style = qapp.style().name()
+    qapp.setStyle('Fusion')
     yield ThemeManager
     ThemeManager.set_font_scale(1, save=False)
     ThemeManager.set_theme('light', save=False)
     qapp.setStyleSheet('')
+    qapp.setStyle(previous_style)
 
 
 @pytest.fixture
