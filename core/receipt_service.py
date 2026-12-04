@@ -1,5 +1,6 @@
 import os
 import textwrap
+from types import SimpleNamespace
 from core.business_time import business_now
 from decimal import Decimal, ROUND_HALF_UP
 
@@ -179,6 +180,178 @@ def _purchase_receipt_context(purchase_id, fallback_payment="Cash", fallback_cas
         return str(fallback_payment or "Cash"), str(fallback_cashier or "Cashier")
 
 
+def _compact_58_lines(r):
+    lines = []
+    lines.extend(_pharmacy_header(r.width, r.settings))
+    lines.append(r.sep)
+    lines.append(f"Sale #{r.purchase_id}  {r.now[:10]}")
+    lines.append(f"Pay: {r.payment_method}")
+    lines.append(r.sep)
+    for item in r.items:
+        name, more = _item_name(item, r.width)
+        qty = int(item.get("qty", 1))
+        price = Decimal(str(item.get("price", 0)))
+        line_total = _item_total(item)
+        lines.append(name)
+        lines.extend(more)
+        lines.append(_pair(f" {qty} x {_rate(price)}", f"{line_total:.2f}", r.width))
+    lines.append(r.sep)
+    lines.append(_pair("TOTAL", f"Rs.{r.grand_total:.2f}", r.width))
+    if r.amount_received is not None:
+        lines.append(_pair("Received", f"Rs.{_money(r.amount_received):.2f}", r.width))
+    if r.change is not None:
+        lines.append(_pair("Change", f"Rs.{_money(r.change):.2f}", r.width))
+    return lines
+
+
+def _professional_80_lines(r):
+    lines = []
+    lines.append(r.strong)
+    lines.extend(_pharmacy_header(r.width, r.settings))
+    lines.append(r.strong)
+    lines.append(_center("SALES RECEIPT", r.width))
+    lines.append(r.sep)
+    lines.append(_pair(f"Receipt: #{r.purchase_id}", r.now[:10], r.width))
+    lines.append(_pair(f"Cashier: {r.cashier_name}", r.now[11:16], r.width))
+    lines.append(f"Customer: {r.customer_id}")
+    lines.append(f"Payment:  {r.payment_method}")
+    lines.append(r.sep)
+    lines.append(f"{'ITEM':<20}{'QTY':>4}{'PRICE':>8}{'AMT':>10}"[:r.width])
+    lines.append(r.sep)
+    for item in r.items:
+        name, more = _item_name(item, 19)
+        qty = int(item.get("qty", 1))
+        price = Decimal(str(item.get("price", 0)))
+        line_total = _item_total(item)
+        lines.append(f"{name:<20}{qty:>4}{_rate(price):>8}{line_total:>10.2f}"[:r.width])
+        lines.extend(more)
+    lines.append(r.sep)
+    lines.append(_pair("Subtotal", f"Rs. {r.subtotal:.2f}", r.width))
+    if r.dec_discount:
+        lines.append(_pair("Discount", f"- Rs. {r.dec_discount:.2f}", r.width))
+    if r.dec_tax:
+        lines.append(_pair("Tax", f"Rs. {r.dec_tax:.2f}", r.width))
+    lines.append(r.strong)
+    lines.append(_pair("TOTAL", f"Rs. {r.grand_total:.2f}", r.width))
+    if r.amount_received is not None:
+        lines.append(_pair("Amount received", f"Rs. {_money(r.amount_received):.2f}", r.width))
+    if r.change is not None:
+        lines.append(_pair("Change", f"Rs. {_money(r.change):.2f}", r.width))
+    lines.append(r.strong)
+    return lines
+
+
+def _detailed_80_lines(r):
+    lines = []
+    lines.append(r.strong)
+    lines.extend(_pharmacy_header(r.width, r.settings))
+    lines.append(r.strong)
+    lines.append(f"Invoice: #{r.purchase_id}")
+    lines.append(f"Date: {r.now}")
+    lines.append(f"Cashier: {r.cashier_name}")
+    lines.append(f"Customer: {r.customer_id}")
+    lines.append(f"Payment method: {r.payment_method}")
+    lines.append(r.sep)
+    lines.append(f"{'Product':<18} {'Qty':<4} {'Price':>8} {'Sub':>8}")
+    lines.append(r.sep)
+    for item in r.items:
+        name, more = _item_name(item, 17)
+        qty = int(item.get("qty", 1))
+        price = Decimal(str(item.get("price", 0)))
+        line_total = _item_total(item)
+        lines.append(f"{name:<18} {qty:<4} {_rate(price):>8} {line_total:>8.2f}")
+        lines.extend(more)
+    lines.append(r.sep)
+    lines.append(_pair("Subtotal", f"Rs.{r.subtotal:.2f}", r.width))
+    lines.append(_pair("Discount", f"Rs.{r.dec_discount:.2f}", r.width))
+    lines.append(_pair("Tax", f"Rs.{r.dec_tax:.2f}", r.width))
+    lines.append(r.strong)
+    lines.append(_pair("GRAND TOTAL", f"Rs.{r.grand_total:.2f}", r.width))
+    if r.amount_received is not None:
+        lines.append(_pair("Amount received", f"Rs.{_money(r.amount_received):.2f}", r.width))
+    if r.change is not None:
+        lines.append(_pair("Change given", f"Rs.{_money(r.change):.2f}", r.width))
+    return lines
+
+
+def _tax_invoice_80_lines(r):
+    lines = []
+    lines.append(r.strong)
+    lines.extend(_pharmacy_header(r.width, r.settings, tax_focused=True))
+    lines.append(r.strong)
+    lines.append(_center("TAX INVOICE", r.width))
+    lines.append(r.sep)
+    lines.append(f"Invoice No: {r.purchase_id}")
+    lines.append(f"Date/Time: {r.now}")
+    lines.append(f"Customer: {r.customer_id}")
+    lines.append(f"Cashier: {r.cashier_name}")
+    lines.append(r.sep)
+    lines.append(f"{'Description':<19}{'Qty':>4}{'Rate':>8}{'Amount':>11}"[:r.width])
+    lines.append(r.sep)
+    for item in r.items:
+        name, more = _item_name(item, 18)
+        qty = int(item.get("qty", 1))
+        price = Decimal(str(item.get("price", 0)))
+        line_total = _item_total(item)
+        lines.append(f"{name:<19}{qty:>4}{_rate(price):>8}{line_total:>11.2f}"[:r.width])
+        lines.extend(more)
+    lines.append(r.sep)
+    lines.append(_pair("Gross amount", f"Rs.{r.subtotal:.2f}", r.width))
+    if r.dec_discount:
+        lines.append(_pair("Discount", f"Rs.{r.dec_discount:.2f}", r.width))
+    lines.append(_pair("Tax", f"Rs.{r.dec_tax:.2f}", r.width))
+    lines.append(r.strong)
+    lines.append(_pair("NET PAYABLE", f"Rs.{r.grand_total:.2f}", r.width))
+    lines.append(f"Tender: {r.payment_method}")
+    return lines
+
+
+def _standard_80_lines(r):
+    lines = []
+    lines.append(r.strong)
+    lines.extend(_pharmacy_header(r.width, r.settings))
+    lines.append(r.strong)
+    lines.append(f"Invoice ID:  #{r.purchase_id}")
+    lines.append(f"Date/Time:   {r.now}")
+    lines.append(f"Cashier:     {r.cashier_name}")
+    lines.append(f"Customer:    {r.customer_id}")
+    lines.append(f"Payment:     {r.payment_method}")
+    lines.append(r.sep)
+    lines.append(f"{'Product':<18} {'Qty':<4} {'Price':>8} {'Sub':>8}")
+    lines.append(r.sep)
+    for item in r.items:
+        name, more = _item_name(item, 17)
+        qty = int(item.get("qty", 1))
+        price = Decimal(str(item.get("price", 0)))
+        line_total = _item_total(item)
+        lines.append(f"{name:<18} {qty:<4} {_rate(price):>8} {line_total:>8.2f}")
+        lines.extend(more)
+    lines.append(r.sep)
+    lines.append(_pair("Subtotal:", f"Rs.{r.subtotal:.2f}", r.width))
+    if r.dec_discount:
+        lines.append(_pair("Discount:", f"Rs.{r.dec_discount:.2f}", r.width))
+    if r.dec_tax:
+        lines.append(_pair("Tax:", f"Rs.{r.dec_tax:.2f}", r.width))
+    lines.append(r.sep)
+    lines.append(_pair("GRAND TOTAL:", f"Rs.{r.grand_total:.2f}", r.width))
+    if r.amount_received is not None:
+        lines.append(_pair("Amount Received:", f"Rs.{_money(r.amount_received):.2f}", r.width))
+    if r.change is not None:
+        lines.append(_pair("Change Given:", f"Rs.{_money(r.change):.2f}", r.width))
+    lines.append(r.strong)
+    return lines
+
+
+# Each template turns the prepared sale (see generate_invoice_text) into lines.
+_TEMPLATE_LINES = {
+    "compact_58": _compact_58_lines,
+    "professional_80": _professional_80_lines,
+    "detailed_80": _detailed_80_lines,
+    "tax_invoice_80": _tax_invoice_80_lines,
+    "standard_80": _standard_80_lines,
+}
+
+
 def generate_invoice_text(
     purchase_id,
     customer_id,
@@ -214,154 +387,13 @@ def generate_invoice_text(
     grand_total = _money(total)
     subtotal = sum((_item_total(item) for item in items), Decimal("0.00"))
     items = [dict(item, name=str(item.get("name", "Item")) + (" [" + str(item["unit_label"]) + "]" if item.get("unit_label") else "")) for item in items]
-    lines = []
-
-    if key == "compact_58":
-        lines.extend(_pharmacy_header(width, settings))
-        lines.append(sep)
-        lines.append(f"Sale #{purchase_id}  {now[:10]}")
-        lines.append(f"Pay: {payment_method}")
-        lines.append(sep)
-        for item in items:
-            name, more = _item_name(item, width)
-            qty = int(item.get("qty", 1))
-            price = Decimal(str(item.get("price", 0)))
-            line_total = _item_total(item)
-            lines.append(name)
-            lines.extend(more)
-            lines.append(_pair(f" {qty} x {_rate(price)}", f"{line_total:.2f}", width))
-        lines.append(sep)
-        lines.append(_pair("TOTAL", f"Rs.{grand_total:.2f}", width))
-        if amount_received is not None:
-            lines.append(_pair("Received", f"Rs.{_money(amount_received):.2f}", width))
-        if change is not None:
-            lines.append(_pair("Change", f"Rs.{_money(change):.2f}", width))
-
-    elif key == "professional_80":
-        lines.append(strong)
-        lines.extend(_pharmacy_header(width, settings))
-        lines.append(strong)
-        lines.append(_center("SALES RECEIPT", width))
-        lines.append(sep)
-        lines.append(_pair(f"Receipt: #{purchase_id}", now[:10], width))
-        lines.append(_pair(f"Cashier: {cashier_name}", now[11:16], width))
-        lines.append(f"Customer: {customer_id}")
-        lines.append(f"Payment:  {payment_method}")
-        lines.append(sep)
-        lines.append(f"{'ITEM':<20}{'QTY':>4}{'PRICE':>8}{'AMT':>10}"[:width])
-        lines.append(sep)
-        for item in items:
-            name, more = _item_name(item, 19)
-            qty = int(item.get("qty", 1))
-            price = Decimal(str(item.get("price", 0)))
-            line_total = _item_total(item)
-            lines.append(f"{name:<20}{qty:>4}{_rate(price):>8}{line_total:>10.2f}"[:width])
-            lines.extend(more)
-        lines.append(sep)
-        lines.append(_pair("Subtotal", f"Rs. {subtotal:.2f}", width))
-        if dec_discount:
-            lines.append(_pair("Discount", f"- Rs. {dec_discount:.2f}", width))
-        if dec_tax:
-            lines.append(_pair("Tax", f"Rs. {dec_tax:.2f}", width))
-        lines.append(strong)
-        lines.append(_pair("TOTAL", f"Rs. {grand_total:.2f}", width))
-        if amount_received is not None:
-            lines.append(_pair("Amount received", f"Rs. {_money(amount_received):.2f}", width))
-        if change is not None:
-            lines.append(_pair("Change", f"Rs. {_money(change):.2f}", width))
-        lines.append(strong)
-
-    elif key == "detailed_80":
-        lines.append(strong)
-        lines.extend(_pharmacy_header(width, settings))
-        lines.append(strong)
-        lines.append(f"Invoice: #{purchase_id}")
-        lines.append(f"Date: {now}")
-        lines.append(f"Cashier: {cashier_name}")
-        lines.append(f"Customer: {customer_id}")
-        lines.append(f"Payment method: {payment_method}")
-        lines.append(sep)
-        lines.append(f"{'Product':<18} {'Qty':<4} {'Price':>8} {'Sub':>8}")
-        lines.append(sep)
-        for item in items:
-            name, more = _item_name(item, 17)
-            qty = int(item.get("qty", 1))
-            price = Decimal(str(item.get("price", 0)))
-            line_total = _item_total(item)
-            lines.append(f"{name:<18} {qty:<4} {_rate(price):>8} {line_total:>8.2f}")
-            lines.extend(more)
-        lines.append(sep)
-        lines.append(_pair("Subtotal", f"Rs.{subtotal:.2f}", width))
-        lines.append(_pair("Discount", f"Rs.{dec_discount:.2f}", width))
-        lines.append(_pair("Tax", f"Rs.{dec_tax:.2f}", width))
-        lines.append(strong)
-        lines.append(_pair("GRAND TOTAL", f"Rs.{grand_total:.2f}", width))
-        if amount_received is not None:
-            lines.append(_pair("Amount received", f"Rs.{_money(amount_received):.2f}", width))
-        if change is not None:
-            lines.append(_pair("Change given", f"Rs.{_money(change):.2f}", width))
-
-    elif key == "tax_invoice_80":
-        lines.append(strong)
-        lines.extend(_pharmacy_header(width, settings, tax_focused=True))
-        lines.append(strong)
-        lines.append(_center("TAX INVOICE", width))
-        lines.append(sep)
-        lines.append(f"Invoice No: {purchase_id}")
-        lines.append(f"Date/Time: {now}")
-        lines.append(f"Customer: {customer_id}")
-        lines.append(f"Cashier: {cashier_name}")
-        lines.append(sep)
-        lines.append(f"{'Description':<19}{'Qty':>4}{'Rate':>8}{'Amount':>11}"[:width])
-        lines.append(sep)
-        for item in items:
-            name, more = _item_name(item, 18)
-            qty = int(item.get("qty", 1))
-            price = Decimal(str(item.get("price", 0)))
-            line_total = _item_total(item)
-            lines.append(f"{name:<19}{qty:>4}{_rate(price):>8}{line_total:>11.2f}"[:width])
-            lines.extend(more)
-        lines.append(sep)
-        lines.append(_pair("Gross amount", f"Rs.{subtotal:.2f}", width))
-        if dec_discount:
-            lines.append(_pair("Discount", f"Rs.{dec_discount:.2f}", width))
-        lines.append(_pair("Tax", f"Rs.{dec_tax:.2f}", width))
-        lines.append(strong)
-        lines.append(_pair("NET PAYABLE", f"Rs.{grand_total:.2f}", width))
-        lines.append(f"Tender: {payment_method}")
-
-    else:
-        lines.append(strong)
-        lines.extend(_pharmacy_header(width, settings))
-        lines.append(strong)
-        lines.append(f"Invoice ID:  #{purchase_id}")
-        lines.append(f"Date/Time:   {now}")
-        lines.append(f"Cashier:     {cashier_name}")
-        lines.append(f"Customer:    {customer_id}")
-        lines.append(f"Payment:     {payment_method}")
-        lines.append(sep)
-        lines.append(f"{'Product':<18} {'Qty':<4} {'Price':>8} {'Sub':>8}")
-        lines.append(sep)
-        for item in items:
-            name, more = _item_name(item, 17)
-            qty = int(item.get("qty", 1))
-            price = Decimal(str(item.get("price", 0)))
-            line_total = _item_total(item)
-            lines.append(f"{name:<18} {qty:<4} {_rate(price):>8} {line_total:>8.2f}")
-            lines.extend(more)
-        lines.append(sep)
-        lines.append(_pair("Subtotal:", f"Rs.{subtotal:.2f}", width))
-        if dec_discount:
-            lines.append(_pair("Discount:", f"Rs.{dec_discount:.2f}", width))
-        if dec_tax:
-            lines.append(_pair("Tax:", f"Rs.{dec_tax:.2f}", width))
-        lines.append(sep)
-        lines.append(_pair("GRAND TOTAL:", f"Rs.{grand_total:.2f}", width))
-        if amount_received is not None:
-            lines.append(_pair("Amount Received:", f"Rs.{_money(amount_received):.2f}", width))
-        if change is not None:
-            lines.append(_pair("Change Given:", f"Rs.{_money(change):.2f}", width))
-        lines.append(strong)
+    r = SimpleNamespace(
+        width=width, sep=sep, strong=strong, settings=settings, purchase_id=purchase_id, now=now,
+        payment_method=payment_method, cashier_name=cashier_name, customer_id=customer_id, items=items,
+        grand_total=grand_total, amount_received=amount_received, change=change, subtotal=subtotal,
+        dec_discount=dec_discount, dec_tax=dec_tax,
+    )
+    lines = _TEMPLATE_LINES.get(key, _standard_80_lines)(r)
 
     if _is_valid_setting(footer):
         lines.extend(_centered(footer, width))
