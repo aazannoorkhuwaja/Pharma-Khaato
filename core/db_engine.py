@@ -4,6 +4,7 @@ import time
 import sqlite3
 import threading
 from decimal import Decimal
+import contextlib
 from contextlib import contextmanager
 
 from core.logger import get_logger
@@ -257,18 +258,28 @@ def reset_thread_connections():
 _SLOW_TRANSACTION_MS = bounded_setting("PHARMA_KHAATO_SLOW_TRANSACTION_MS", 500, 50, 60000)
 
 
-def _report_slow_transaction(started):
+_ENGINE_FILES = {os.path.normcase(os.path.abspath(path)) for path in (__file__, contextlib.__file__)}
+
+
+def _report_slow_transaction(started, began):
     """Log transactions that held the shared lock long enough to stall counters.
 
     Every counter's sale waits for this lock, so a slow query anywhere shows
-    up as a slow till. The log names the caller so support can find it.
+    up as a slow till. The log names the caller so support can find it, and
+    says how much of the time went on waiting for another program (a backup
+    tool, a second copy of the app) to release SQLite's write lock.
     """
-    elapsed_ms = (time.monotonic() - started) * 1000
+    finished = time.monotonic()
+    elapsed_ms = (finished - started) * 1000
     if elapsed_ms < _SLOW_TRANSACTION_MS:
         return
-    caller = sys._getframe(3)  # _report <- get_db <- contextlib.__exit__ <- caller
-    logger.warning("Shop database was held for %.0f ms by %s (%s:%d); other counters waited.",
-                   elapsed_ms, caller.f_code.co_name, os.path.basename(caller.f_code.co_filename), caller.f_lineno)
+    waited_ms = ((began or finished) - started) * 1000
+    caller = sys._getframe(1)
+    while caller.f_back is not None and os.path.normcase(os.path.abspath(caller.f_code.co_filename)) in _ENGINE_FILES:
+        caller = caller.f_back
+    waited = f" ({waited_ms:.0f} ms of it waiting for another program's write lock)" if waited_ms >= 50 else ""
+    logger.warning("Shop database was held for %.0f ms by %s (%s:%d)%s; other counters waited.",
+                   elapsed_ms, caller.f_code.co_name, os.path.basename(caller.f_code.co_filename), caller.f_lineno, waited)
 
 
 @contextmanager
@@ -282,6 +293,7 @@ def get_db(immediate=False):
         conn = get_conn()
         cur = conn.cursor()
         started = time.monotonic()
+        began = None
         nested = True  # until known, never report a caller's transaction as ours
         try:
             nested = conn.raw_conn.in_transaction
@@ -290,6 +302,7 @@ def get_db(immediate=False):
                 cur.execute(f"SAVEPOINT {savepoint}")
             else:
                 cur.execute("BEGIN IMMEDIATE" if immediate else "BEGIN")
+            began = time.monotonic()
             try:
                 yield conn, cur
                 if nested:
@@ -306,4 +319,4 @@ def get_db(immediate=False):
         finally:
             cur.close()
             if not nested:
-                _report_slow_transaction(started)
+                _report_slow_transaction(started, began)
