@@ -2,7 +2,9 @@
 
 All notable product changes are recorded here. Dates refer to the engineering/release line; a build is not a production release until its launch-candidate gates and manual hardware acceptance are complete.
 
-## Unreleased — Field test fixes for 2.5.1
+## 2.5.2 — Field test fixes
+
+Fixes from field testing 2.5.1. No database change: shops update from 2.5.1 or 2.5.0 with their records, and can return to 2.5.1. [Update instructions](docs/UPGRADE_2_5_2.md) · [Release notes](docs/releases/2.5.2.md)
 
 Money and access
 - Cash paid out (cash-out, cash refunds, credit-payment reversals) can no longer exceed the cash the counter's drawer should hold.
