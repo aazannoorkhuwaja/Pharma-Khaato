@@ -75,7 +75,6 @@ class POSScreen(QWidget):
         self._submitted_terms = []
         self._product_submit_active = False
         self._displayed_total = 0.0
-        self._narrow_cash_panel = False
         self._notice_shortfall = None
         self.search_catalog_model = ProductCatalogModel(self)
 
@@ -435,6 +434,7 @@ class POSScreen(QWidget):
         self.spn_cash_received.setAccessibleName("Cash received")
         self.spn_cash_received.valueChanged.connect(self.refresh_payment_totals)
         cash_row.addWidget(self.spn_cash_received)
+        self._cash_amount_row = cash_row
 
         self.lbl_total = QLabel("Total: Rs. 0.00")
         self.lbl_total.setObjectName("posTotal")
@@ -470,7 +470,9 @@ class POSScreen(QWidget):
         self.cash_entry_layout.addWidget(self.chk_exact_cash)
         self.cash_entry_layout.addStretch(1)
         self.cash_entry_layout.addLayout(cash_row)
-        self.spn_cash_received.setMinimumWidth(120)
+        # The cash row's width depends on the label, the text size and the
+        # platform style, so it is re-fitted whenever the space changes.
+        self.cash_entry.installEventFilter(self)
         summary_layout.addWidget(fin_frame)
         self.lbl_checkout_state = QLabel()
         self.lbl_checkout_state.setWordWrap(True)
@@ -584,10 +586,6 @@ class POSScreen(QWidget):
         self.customer_entry_row.setDirection(
             QBoxLayout.Direction.LeftToRight if self.customer_card.width() >= 340
             else QBoxLayout.Direction.TopToBottom)
-        panel_width = self._reference_right_card.width()
-        self.cash_entry_layout.setDirection(
-            QBoxLayout.Direction.LeftToRight if panel_width >= 330 else QBoxLayout.Direction.TopToBottom)
-        self._narrow_cash_panel = panel_width < 400
         self._update_cash_label()
         # Short screens: Clear Sale sits beside Complete Sale instead of below it.
         self.checkout_row.setDirection(
@@ -598,7 +596,7 @@ class POSScreen(QWidget):
         wide = self.width() >= 1000 and self.height() >= 610 and scale <= 1.1
         self.search_toolbar.setDirection(QBoxLayout.Direction.LeftToRight if self.width() >= 950 else QBoxLayout.Direction.TopToBottom)
         self.context_row.setDirection(QBoxLayout.Direction.LeftToRight)
-        columns = 5 if panel_width >= 380 and scale <= 1.1 else 3
+        columns = 5 if self._reference_right_card.width() >= 380 and scale <= 1.1 else 3
         if columns != self._reference_columns:
             self._reference_columns = columns
             for index, button in enumerate(self.payment_choice_buttons):
@@ -1055,7 +1053,9 @@ class POSScreen(QWidget):
         self.perform_customer_search()
 
     def eventFilter(self, watched, event):
-        if watched is self.cust_table and event.type() == QEvent.Type.KeyPress:
+        if event.type() == QEvent.Type.Resize and watched is getattr(self, "cash_entry", None):
+            self._update_cash_label()
+        elif watched is self.cust_table and event.type() == QEvent.Type.KeyPress:
             if event.key() in (Qt.Key_Return, Qt.Key_Enter):
                 self.on_cust_table_double_clicked(self.cust_table.model().index(self.cust_table.currentRow(), 0))
                 return True
@@ -1207,13 +1207,42 @@ class POSScreen(QWidget):
             self._set_checkout_notice()  # the "Cash is short" notice no longer matches the bill
 
     def _update_cash_label(self):
-        """One place for the cash label, so a total update keeps the narrow wording."""
-        narrow = self._narrow_cash_panel
+        """Word the cash label and lay out the cash row for the space it has.
+
+        Exact Cash, the cash label and the amount box share one line, using
+        the longest wording that fits with every control at full size. When
+        space is short the label drops to the bare amount, or (while typing
+        cash) hides, since the Rs. box beside Exact Cash explains itself.
+        Only if even that does not fit does the label take its own line.
+        Measuring, rather than a fixed panel width, keeps the amount readable
+        at any text size and on Windows, whose controls are wider than Linux's.
+        """
         if self.chk_exact_cash.isChecked():
             amount = f"Rs. {self._displayed_total:,.2f}"
-            self.lbl_cash_received.setText(f"Exact cash: {amount}" if narrow else f"Receiving exact cash: {amount}")
+            wordings = (f"Receiving exact cash: {amount}", f"Exact cash: {amount}", amount)
         else:
-            self.lbl_cash_received.setText("Received:" if narrow else "Cash received:")
+            wordings = ("Cash received:", "Received:", "")
+        available = self.cash_entry.width()
+        text = next((w for w in wordings if self._cash_row_width(w) <= available), None)
+        direction = QBoxLayout.Direction.LeftToRight
+        if text is None:
+            text, direction = wordings[1], QBoxLayout.Direction.TopToBottom
+        self.lbl_cash_received.setText(text)
+        self.lbl_cash_received.setVisible(bool(text))
+        if self.cash_entry_layout.direction() != direction:
+            self.cash_entry_layout.setDirection(direction)
+
+    def _cash_row_width(self, label_text):
+        """Width Exact Cash, the cash label and the amount box need on one line."""
+        widths = [self.chk_exact_cash.sizeHint().width()]
+        if label_text:
+            label = self.lbl_cash_received
+            margins = label.contentsMargins()
+            widths.append(label.fontMetrics().horizontalAdvance(label_text)
+                          + 2 * label.margin() + margins.left() + margins.right())
+        if not self.chk_exact_cash.isChecked():
+            widths.append(self.spn_cash_received.minimumSizeHint().width())
+        return sum(widths) + self.cash_entry_layout.spacing() + max(self._cash_amount_row.spacing(), 0)
 
     def _change_cart_unit(self, row, unit):
         if self.session.pending_checkout or not (0 <= row < len(self.session.active_cart)):
