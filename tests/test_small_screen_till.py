@@ -15,6 +15,20 @@ def _inside(widget, container):
     return container.rect().contains(QRect(top_left, widget.size()))
 
 
+def _cash_row_report(pos):
+    """Measurements that explain a cash-row failure on a platform we cannot run locally."""
+    from PySide6.QtGui import QFontInfo
+    from PySide6.QtWidgets import QApplication
+    box, label, check = pos.spn_cash_received, pos.lbl_cash_received, pos.chk_exact_cash
+    font = QFontInfo(box.font())
+    widest = box.prefix() + box.textFromValue(box.maximum())
+    return (f"style={QApplication.style().name()} dpi={QApplication.primaryScreen().logicalDotsPerInch()} "
+            f"font={font.family()} {font.pixelSize()}px '{widest}'={box.fontMetrics().horizontalAdvance(widest)}px "
+            f"row={pos.cash_entry_layout.direction().name} in {pos.cash_entry.width()}px: "
+            f"check {check.sizeHint().width()}, label '{label.text()}' {label.sizeHint().width()}, "
+            f"box {box.width()} of {box.minimumSizeHint().width()}")
+
+
 @pytest.mark.parametrize('width,height,scale', [(1280, 720, 1.0), (1366, 768, 1.25), (1024, 768, 1.0)])
 def test_checkout_controls_and_sign_out_stay_on_screen(owner, admin_emp_id, qtbot, qapp, styled, width, height, scale):
     from core.cash_session_service import open_session
@@ -44,13 +58,13 @@ def test_checkout_controls_and_sign_out_stay_on_screen(owner, admin_emp_id, qtbo
     # Cash received, Total and Complete Sale never live in the scrolling panel.
     summary = pos.findChild(QScrollArea, "paymentSummaryScroll")
     for control in (pos.spn_cash_received, pos.lbl_total, pos.btn_checkout, pos.btn_clear):
-        assert control.isVisible() and _inside(control, pos)
+        assert control.isVisible() and _inside(control, pos), _cash_row_report(pos)
         assert not summary.isAncestorOf(control)
 
     # Every tender button is fully visible without scrolling the summary.
     for tile in pos.payment_choice_buttons:
         assert tile.is_compact()
-        assert _inside(tile, summary.viewport()), tile.text()
+        assert _inside(tile, summary.viewport()), (tile.text(), _cash_row_report(pos))
 
     # An empty results card does not take rows from the cart.
     assert not pos.results_card.isVisible()
@@ -67,18 +81,16 @@ def test_checkout_controls_and_sign_out_stay_on_screen(owner, admin_emp_id, qtbo
         for _ in range(3):
             qapp.processEvents()
         label, box = pos.lbl_cash_received, pos.spn_cash_received
+        report = (exact, _cash_row_report(pos))
         if exact:  # the amount being taken stays readable
-            assert label.isVisible() and "123,456.78" in label.text()
+            assert label.isVisible() and "123,456.78" in label.text(), report
         else:
-            assert box.isVisible() and box.width() >= box.minimumSizeHint().width() and _inside(box, pos)
+            assert box.isVisible() and box.width() >= box.minimumSizeHint().width() and _inside(box, pos), report
         if label.isVisible():
-            assert label.width() >= label.sizeHint().width() and _inside(label, pos), label.text()
+            assert label.width() >= label.sizeHint().width() and _inside(label, pos), report
         # ...without taking the tender buttons' room.
-        row = (f"exact={exact} {pos.cash_entry_layout.direction().name} in {pos.cash_entry.width()}px: "
-               f"check {pos.chk_exact_cash.sizeHint().width()}, label '{label.text()}' "
-               f"{label.sizeHint().width()}, box {box.minimumSizeHint().width()}")
         for tile in pos.payment_choice_buttons:
-            assert _inside(tile, summary.viewport()), (tile.text(), row)
+            assert _inside(tile, summary.viewport()), (tile.text(), report)
     window.hide()
     qtbot.waitUntil(lambda: QThreadPool.globalInstance().activeThreadCount() == 0, timeout=10000)
 
@@ -190,6 +202,6 @@ def test_cash_label_keeps_its_wording_after_totals_change(owner, qtbot, qapp, st
     pos.refresh_payment_totals()
     assert pos.lbl_cash_received.text() == fitted
     if panel_width == 1690:
-        assert fitted == "Cash received:"
+        assert fitted == "Cash received:", _cash_row_report(pos)
     pos.hide()
     qtbot.waitUntil(lambda: QThreadPool.globalInstance().activeThreadCount() == 0, timeout=10000)
