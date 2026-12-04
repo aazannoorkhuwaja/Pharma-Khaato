@@ -7,7 +7,7 @@ All notable product changes are recorded here. Dates refer to the engineering/re
 Money and access
 - Cash paid out (cash-out, cash refunds, credit-payment reversals) can no longer exceed the cash the counter's drawer should hold.
 - A pharmacist or owner can refund or reverse a payment at a counter where a cashier's shift is open; the drawer used is always that counter's open shift, never another counter's.
-- Stock changes (receiving, product edits, count corrections) check the staff member's permission inside the core services, not only on screen. With no signed-in user, no screen opens.
+- Stock changes (receiving, new products and suppliers, product edits, count corrections) check the staff member's permission inside the core services, not only on screen. With no signed-in user, no screen opens.
 - Failed sign-ins from counters on the shop network have their own lock, so guessing passwords over Wi-Fi cannot lock the owner out of the main computer. Owner access recovery clears both locks.
 - A network sale with no checkout identity is refused instead of being accepted as the text "None".
 
@@ -24,6 +24,7 @@ Screens and receipts
 - Settings show empty shop-detail boxes with their hints instead of "NOT_CONFIGURED".
 - Receipts print full medicine names on a continuation line, and wrap long shop names, addresses and footers within the paper width.
 - The navigation scrollbar uses the sidebar's colours.
+- The receipt generator is split into one function per template, with output unchanged.
 
 Each fix above has a regression test, and each test fails on 2.5.1 except the guard for the owner-recovery lock reset.
 
