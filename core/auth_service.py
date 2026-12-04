@@ -183,15 +183,26 @@ def has_registered_employees() -> bool:
         return bool(row and row[0] > 0)
 
 
-def login_user(username: str, password: str):
+def _lockout_key(username: str, origin: str) -> str:
+    """Failed sign-ins from shop counters over the network get their own lock.
+
+    Otherwise anyone on the shop Wi-Fi could keep the owner locked out of the
+    main computer by sending five wrong passwords a minute. Usernames are
+    stripped, so they never start with the separator used here.
+    """
+    return username if origin == "local" else f"\x1e{origin}\x1e{username}"
+
+
+def login_user(username: str, password: str, *, origin: str = "local"):
     """Authenticate an employee with persistent brute-force lockout protection."""
     username = str(username).strip()
+    lock_key = _lockout_key(username, origin)
     now = time.time()
     _prune_expired_lockouts()
 
     try:
         with get_db() as (conn, cur):
-            row = _lockout_get(cur, username)
+            row = _lockout_get(cur, lock_key)
     except sqlite3.Error as exc:
         logger.warning(f"Handled lockout read failure: {exc}")
         row = None
@@ -206,7 +217,7 @@ def login_user(username: str, password: str):
                 )
             try:
                 with get_db() as (conn, cur):
-                    _clear_failed_attempt(cur, username)
+                    _clear_failed_attempt(cur, lock_key)
             except sqlite3.Error as exc:
                 logger.warning(f"Handled lockout reset failure: {exc}")
 
@@ -224,12 +235,12 @@ def login_user(username: str, password: str):
         res = cur.fetchone()
 
         if not res:
-            _record_failed_attempt(username)
+            _record_failed_attempt(lock_key)
             return None
 
         emp_id, fname, lname, occupation, stored_pw = res
         if not _verify_password(password, stored_pw):
-            _record_failed_attempt(username)
+            _record_failed_attempt(lock_key)
             from core.audit_service import log_audit_event
             log_audit_event(
                 username,
@@ -240,7 +251,7 @@ def login_user(username: str, password: str):
 
         try:
             with get_db() as (conn2, cur2):
-                _clear_failed_attempt(cur2, username)
+                _clear_failed_attempt(cur2, lock_key)
         except sqlite3.Error as exc:
             logger.warning(f"Handled lockout clear failure: {exc}")
 
@@ -536,7 +547,8 @@ def recover_owner_access(username, code, new_password):
         cur.execute("UPDATE Employee SET password=%s WHERE Employee_id=%s", (_hash_password(new_password), row[0]))
         cur.execute("DELETE FROM Owner_Access_Recovery WHERE employee_id=%s", (row[0],))
         cur.execute("DELETE FROM Shop_Session WHERE employee_id=%s", (row[0],))
-        _clear_failed_attempt(cur, username.strip())
+        for origin in ("local", "lan"):
+            _clear_failed_attempt(cur, _lockout_key(username.strip(), origin))
         from core.business_time import business_now
         cur.execute("INSERT INTO Audit_Log(timestamp,user_id,action,details) VALUES(%s,%s,'OWNER_ACCESS_RECOVERED','Single-use recovery code consumed')",
                     (business_now().isoformat(), str(row[0])))

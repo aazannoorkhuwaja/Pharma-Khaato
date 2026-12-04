@@ -152,7 +152,7 @@ class ShopService:
         if not isinstance(username, str) or not isinstance(password, str) or len(username) > 200 or len(password) > 1024:
             raise ShopAPIError(400, "Enter a valid staff username and password.")
         try:
-            employee = login_user(username, password)
+            employee = login_user(username, password, origin="lan")
         except PermissionError as exc:
             raise ShopAPIError(401, str(exc)) from exc
         if employee is None:
@@ -240,7 +240,8 @@ class ShopService:
             values["terminal_id"] = session["terminal_id"]
             values.pop("manager_authorized", None)
             request = CheckoutRequest(**values)
-            if not _SAFE_ID.fullmatch(str(getattr(request, "checkout_token", ""))):
+            token = getattr(request, "checkout_token", None)
+            if not isinstance(token, str) or not _SAFE_ID.fullmatch(token):
                 raise ShopAPIError(400, "The sale needs a valid checkout identity before it can be sent.")
             from core.checkout_idempotency_service import process_checkout_idempotently
             return lambda: process_checkout_idempotently(request, model.process_checkout), specification[1]
