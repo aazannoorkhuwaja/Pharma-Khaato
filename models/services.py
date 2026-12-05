@@ -487,6 +487,10 @@ class ReportsModel:
         # SUM(amount_due_minor)/100.0 is exact to the paisa once quantized.
         return Decimal(str(total_open_credit())).quantize(Decimal("0.01"))
 
+    def export_report(self, path: str, sections) -> str:
+        from core.report_export import write_csv
+        return write_csv(path, sections)
+
     def is_owner(self, employee_id) -> bool:
         from core.permission_service import get_employee_role
         return get_employee_role(employee_id) in {"admin", "administrator"}

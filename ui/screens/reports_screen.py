@@ -1,7 +1,7 @@
 """Responsive day-to-day sales, stock, expiry, and activity reports."""
 
 from datetime import date, timedelta
-import csv
+from decimal import Decimal, InvalidOperation
 
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, QPushButton,
@@ -31,6 +31,7 @@ class ReportsScreen(QWidget):
         self._tasks = AsyncTaskRunner(self)
         self._loaded_tabs: set[int] = set()
         self._loading_tabs: set[int] = set()
+        self._tab_rows: dict[int, list] = {}
 
         layout = QVBoxLayout(self)
         layout.setContentsMargins(16, 16, 16, 16)
@@ -47,7 +48,8 @@ class ReportsScreen(QWidget):
         self.dt_picker.dateChanged.connect(self._refresh_financials)
         header.add_widget(self.dt_picker)
 
-        self.btn_export = QPushButton("Export Stock Report")
+        self.btn_export = QPushButton("Export Report")
+        self.btn_export.setToolTip("Save the overview and the open report as a spreadsheet file")
         self.btn_export.setObjectName("primaryButton")
         self.btn_export.clicked.connect(self.export_csv)
         header.add_widget(self.btn_export)
@@ -327,6 +329,7 @@ class ReportsScreen(QWidget):
         value_label.setStyleSheet(f"font-weight: 800; color: {color};")
         card_layout.addWidget(title_label)
         card_layout.addWidget(value_label)
+        card.title_label = title_label
         card.val_label = value_label
         return card
 
@@ -411,6 +414,7 @@ class ReportsScreen(QWidget):
         def completed(rows):
             self._loading_tabs.discard(index)
             self._loaded_tabs.add(index)
+            self._tab_rows[index] = list(rows or [])
             apply(rows or [])
 
         def failed(message):
@@ -507,55 +511,86 @@ class ReportsScreen(QWidget):
             values.append(item.text() if item else "")
         return values
 
+    @staticmethod
+    def _cell_value(text: str):
+        """Overview card text back to a number for the spreadsheet where it is one."""
+        cleaned = text.replace("Rs.", "").replace(",", "").strip()
+        try:
+            return int(cleaned) if cleaned.lstrip("-").isdigit() else Decimal(cleaned)
+        except (InvalidOperation, ValueError):
+            return text
+
+    def _export_sections(self, index: int):
+        """Overview plus the open tab, built from data this screen already loaded."""
+        sections = [(
+            f"Overview for {self._selected_date()}",
+            ["Measure", "Amount"],
+            [[card.title_label.text(), self._cell_value(card.val_label.text())] for card in self._kpi_cards],
+        )]
+        rows = self._tab_rows.get(index, [])
+        if index == 0:
+            sections.append(("Low Stock", ["Product", "Category", "In Stock", "Alert Level", "Price"], [
+                [item["product_name"], item["category"], item["stock_quantity"], item["reorder_level"],
+                 Decimal(str(item["unit_price"])).quantize(Decimal("0.01"))]
+                for item in rows
+            ]))
+        elif index == 1:
+            sections.append(("Expiry Alerts", ["Product", "Qty", "Expiry", "Days Left", "Category"], [
+                [item["product_name"], item["quantity"], item["expiry_date"], item["days_left"], item["category"]]
+                for item in rows
+            ]))
+        elif index == 2:
+            sections.append(("Activity Log", ["Time", "User", "Activity"], [
+                [item["timestamp"], item["username"], f"[{item['event_type']}] {item['description']}"]
+                for item in rows
+            ]))
+        elif index == self._profit_index and self._profit_report is not None:
+            report = self._profit_report
+            sections.append((
+                f"Profit from {report['start_date']} to {report['end_date']}",
+                ["Measure", "Amount"],
+                [
+                    ["Sales Revenue", report["revenue"]],
+                    ["Cost of Goods", report["cost"]],
+                    ["Profit", report["profit"]],
+                    ["Margin %", "" if report["margin_percent"] is None else report["margin_percent"]],
+                    ["Sales with cost not entered (not counted)", report["uncosted_revenue"]],
+                ],
+            ))
+            sections.append(("Profit by product", ["Product", "Units Sold", "Revenue", "Cost", "Profit"], [
+                [item["product_name"], item["quantity"], item["revenue"], item["cost"], item["profit"]]
+                for item in report["rows"]
+            ]))
+            if report["uncosted_products"]:
+                sections.append(("Cost not entered", ["Product"], [[name] for name in report["uncosted_products"]]))
+        return sections
+
     def export_csv(self):
+        index = self.tabs.currentIndex()
+        tab_name = self.tabs.tabText(index)
         path, _ = QFileDialog.getSaveFileName(
             self,
-            "Export Stock Report",
-            f"PharmaKhaato_Stock_{shop_today()}.csv",
+            "Export Report",
+            f"PharmaKhaato_{tab_name.replace(' ', '_')}_{shop_today()}.csv",
             "CSV Files (*.csv)",
         )
         if not path:
             return
 
+        sections = self._export_sections(index)
         self.btn_export.setEnabled(False)
         self.btn_export.setText("Exporting…")
 
-        def create_export():
-            low_rows = _REPORTS_CONTROLLER.reorder_stock() or []
-            expiry_rows = _REPORTS_CONTROLLER.expiry_alert(60) or []
-            with open(path, "w", newline="", encoding="utf-8") as handle:
-                writer = csv.writer(handle)
-                writer.writerow(["LOW STOCK"])
-                writer.writerow(["Product", "Category", "In Stock", "Alert Level", "Price"])
-                for item in low_rows:
-                    writer.writerow([
-                        ReportsController.spreadsheet_text(item["product_name"]),
-                        ReportsController.spreadsheet_text(item["category"]),
-                        item["stock_quantity"],
-                        item["reorder_level"],
-                        f"Rs. {float(item['unit_price']):.2f}",
-                    ])
-                writer.writerow([])
-                writer.writerow(["EXPIRING SOON"])
-                writer.writerow(["Product", "Qty", "Expiry", "Days Left", "Category"])
-                for item in expiry_rows:
-                    writer.writerow([
-                        ReportsController.spreadsheet_text(item["product_name"]),
-                        item["quantity"],
-                        ReportsController.spreadsheet_text(item["expiry_date"]),
-                        item["days_left"],
-                        ReportsController.spreadsheet_text(item["category"]),
-                    ])
-            return path
-
         def complete(saved_path):
             self.btn_export.setEnabled(True)
-            self.btn_export.setText("Export Stock Report")
+            self.btn_export.setText("Export Report")
             show_toast(self, f"Report saved to:\n{saved_path}", ToastType.SUCCESS)
 
         def failed(_message):
             self.btn_export.setEnabled(True)
-            self.btn_export.setText("Export Stock Report")
+            self.btn_export.setText("Export Report")
             QMessageBox.critical(self, "Could Not Export", "Could not save the report file. Try another location.")
 
-        self._tasks.run_latest("reports-export", create_export, complete, failed)
+        self._tasks.run_latest(
+            "reports-export", lambda: _REPORTS_CONTROLLER.export_report(path, sections), complete, failed,
+        )

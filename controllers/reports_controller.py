@@ -25,6 +25,10 @@ class ReportsController:
     def audit_log(self, limit=50):
         return self.model.audit_log(limit)
 
+    def export_report(self, path, sections):
+        """Save report sections as an Excel-ready CSV at the path the user chose."""
+        return self.model.export_report(path, sections)
+
     def open_dues_total(self):
         """Customer credit still owed across all customers, in rupees (Decimal)."""
         return self.model.open_dues_total()
