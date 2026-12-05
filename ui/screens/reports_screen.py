@@ -1,13 +1,14 @@
 """Responsive day-to-day sales, stock, expiry, and activity reports."""
 
 from datetime import date, timedelta
-import csv
+from decimal import Decimal, InvalidOperation
 
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, QPushButton,
     QTableWidget, QTableWidgetItem, QHeaderView, QDateEdit, QFileDialog,
-    QMessageBox, QTabWidget,
+    QMessageBox, QTabWidget, QScrollArea, QFrame,
 )
+from PySide6.QtCore import Qt
 
 from ui.theme.tokens import ThemeTokens
 from ui.widgets.card import Card
@@ -31,8 +32,23 @@ class ReportsScreen(QWidget):
         self._tasks = AsyncTaskRunner(self)
         self._loaded_tabs: set[int] = set()
         self._loading_tabs: set[int] = set()
+        self._tab_rows: dict[int, list] = {}
 
-        layout = QVBoxLayout(self)
+        # On 768-pixel screens the overview, charts and report tables need more
+        # height than the window has; the page scrolls instead of crushing the cards.
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        self.page_scroll = QScrollArea()
+        self.page_scroll.setObjectName("referenceWorkArea")
+        self.page_scroll.setWidgetResizable(True)
+        self.page_scroll.setFrameShape(QFrame.NoFrame)
+        self.page_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        page = QWidget()
+        page.setObjectName("referenceWorkBody")
+        self.page_scroll.setWidget(page)
+        outer.addWidget(self.page_scroll)
+
+        layout = QVBoxLayout(page)
         layout.setContentsMargins(16, 16, 16, 16)
         layout.setSpacing(14)
 
@@ -47,7 +63,8 @@ class ReportsScreen(QWidget):
         self.dt_picker.dateChanged.connect(self._refresh_financials)
         header.add_widget(self.dt_picker)
 
-        self.btn_export = QPushButton("Export Stock Report")
+        self.btn_export = QPushButton("Export Report")
+        self.btn_export.setToolTip("Save the overview and the open report as a spreadsheet file")
         self.btn_export.setObjectName("primaryButton")
         self.btn_export.clicked.connect(self.export_csv)
         header.add_widget(self.btn_export)
@@ -64,7 +81,7 @@ class ReportsScreen(QWidget):
             ("Shift & Cash", "cash_session"),
             ("System & Backup", "settings"),
         )):
-            button = QPushButton(label)
+            button = QPushButton(label.replace("&", "&&"))  # "&" is text, not a shortcut marker
             button.setAccessibleName(label)
             button.setToolTip(f"Open {label}")
             button.clicked.connect(
@@ -85,9 +102,10 @@ class ReportsScreen(QWidget):
         self.card_digital = self.create_kpi_card("Card & Wallets", "Rs. 0.00", ThemeTokens.ACCENT)
         self.card_credit = self.create_kpi_card("Customer Credit Sales", "Rs. 0.00", ThemeTokens.WARNING)
         self.card_collections = self.create_kpi_card("Net Credit Collected", "Rs. 0.00", ThemeTokens.SUCCESS)
+        self.card_dues = self.create_kpi_card("Customer Dues Outstanding", "Rs. 0.00", ThemeTokens.WARNING)
         self._kpi_cards = [
             self.card_total, self.card_refunds, self.card_net, self.card_tx, self.card_cash,
-            self.card_digital, self.card_credit, self.card_collections,
+            self.card_digital, self.card_credit, self.card_collections, self.card_dues,
         ]
         self._kpi_columns = 0
         self._reflow_kpis(3)
@@ -153,12 +171,140 @@ class ReportsScreen(QWidget):
         audit_layout.addWidget(self.tbl_audit)
         self.tabs.addTab(audit_tab, "Activity Log")
 
+        self._build_profit_tab()
+
         self.tabs.currentChanged.connect(self._load_current_tab)
+        self.tabs.setMinimumHeight(340)
         layout.addWidget(self.tabs, 1)
 
         # These methods only schedule work; the screen can paint immediately.
         self._refresh_financials()
         self._load_current_tab(self.tabs.currentIndex())
+
+    def _build_profit_tab(self):
+        """Owner-only profit for a date range; the controller enforces the role again."""
+        self.profit_tab = QWidget()
+        profit_layout = QVBoxLayout(self.profit_tab)
+        profit_layout.setSpacing(10)
+
+        range_row = QHBoxLayout()
+        self.profit_from = QDateEdit()
+        self.profit_to = QDateEdit()
+        for label_text, picker in (("From", self.profit_from), ("To", self.profit_to)):
+            picker.setDate(shop_qdate())
+            picker.setCalendarPopup(True)
+            picker.setAccessibleName(f"Profit {label_text.lower()} date")
+            picker.dateChanged.connect(self._refresh_profit)
+            range_row.addWidget(QLabel(label_text))
+            range_row.addWidget(picker)
+        range_row.addStretch(1)
+        profit_layout.addLayout(range_row)
+
+        profit_kpis = QGridLayout()
+        profit_kpis.setHorizontalSpacing(12)
+        self.card_revenue = self.create_kpi_card("Sales Revenue", "Rs. 0.00", ThemeTokens.ACCENT)
+        self.card_cost = self.create_kpi_card("Cost of Goods", "Rs. 0.00", ThemeTokens.WARNING)
+        self.card_profit = self.create_kpi_card("Profit", "Rs. 0.00", ThemeTokens.SUCCESS)
+        self.card_margin = self.create_kpi_card("Margin", "–", ThemeTokens.INFO)
+        self._profit_cards = [self.card_revenue, self.card_cost, self.card_profit, self.card_margin]
+        for column, card in enumerate(self._profit_cards):
+            profit_kpis.addWidget(card, 0, column)
+            profit_kpis.setColumnStretch(column, 1)
+        profit_layout.addLayout(profit_kpis)
+
+        self.lbl_uncosted = QLabel()
+        self.lbl_uncosted.setWordWrap(True)
+        self.lbl_uncosted.setStyleSheet(f"color: {ThemeTokens.WARNING}; font-weight: 600;")
+        self.lbl_uncosted.hide()
+        profit_layout.addWidget(self.lbl_uncosted)
+
+        self.tbl_profit = QTableWidget(0, 5)
+        self.tbl_profit.setHorizontalHeaderLabels(["Product", "Units Sold", "Revenue", "Cost", "Profit"])
+        self.tbl_profit.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
+        for column in range(1, 5):
+            self.tbl_profit.horizontalHeader().setSectionResizeMode(column, QHeaderView.ResizeToContents)
+        polish_table(self.tbl_profit)
+        self.tbl_profit.verticalHeader().setVisible(False)
+        self.tbl_profit.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.tbl_profit.setMinimumHeight(180)
+        profit_layout.addWidget(self.tbl_profit, 1)
+
+        self._profit_report = None
+        self._profit_index = self.tabs.addTab(self.profit_tab, "Profit")
+        self._apply_profit_visibility()
+
+    @staticmethod
+    def _signed_in_owner() -> bool:
+        from ui.app.state.session_state import SessionState
+        user = SessionState.get_instance().current_user or {}
+        return str(user.get("occupation") or "").strip().lower() in {"admin", "administrator"}
+
+    def _apply_profit_visibility(self):
+        owner = self._signed_in_owner()
+        if not owner and self.tabs.currentIndex() == self._profit_index:
+            self.tabs.setCurrentIndex(0)
+        self.tabs.setTabVisible(self._profit_index, owner)
+        if not owner:
+            self._profit_report = None
+            self._populate_profit(None)
+
+    @staticmethod
+    def _rupees(value) -> str:
+        return f"Rs. {float(value):,.2f}"
+
+    def _refresh_profit(self, *_):
+        if not self._signed_in_owner() or self.tabs.currentIndex() != self._profit_index:
+            # Load when the owner opens the tab; a hidden tab never queries profit.
+            self._loaded_tabs.discard(self._profit_index)
+            return
+        start = self.profit_from.date().toString("yyyy-MM-dd")
+        end = self.profit_to.date().toString("yyyy-MM-dd")
+        for card in self._profit_cards:
+            card.val_label.setText("…")
+        self._loading_tabs.add(self._profit_index)
+
+        def completed(report):
+            self._loading_tabs.discard(self._profit_index)
+            self._loaded_tabs.add(self._profit_index)
+            self._populate_profit(report)
+
+        def failed(message):
+            self._loading_tabs.discard(self._profit_index)
+            for card in self._profit_cards:
+                card.val_label.setText("Unavailable")
+            self._task_failed("profit report", message)
+
+        self._tasks.run_latest("profit", lambda: _REPORTS_CONTROLLER.profit(start, end), completed, failed)
+
+    def _populate_profit(self, report):
+        self._profit_report = report
+        report = report or {"revenue": 0, "cost": 0, "profit": 0, "margin_percent": None,
+                            "uncosted_revenue": 0, "uncosted_products": [], "rows": []}
+        self.card_revenue.val_label.setText(self._rupees(report["revenue"]))
+        self.card_cost.val_label.setText(self._rupees(report["cost"]))
+        self.card_profit.val_label.setText(self._rupees(report["profit"]))
+        margin = report["margin_percent"]
+        self.card_margin.val_label.setText("–" if margin is None else f"{float(margin):.2f}%")
+        names = report["uncosted_products"]
+        if names:
+            shown = ", ".join(names[:5]) + (f" and {len(names) - 5} more" if len(names) > 5 else "")
+            self.lbl_uncosted.setText(
+                f"Cost not entered for {shown}. {self._rupees(report['uncosted_revenue'])} of sales from these "
+                "items is not counted in profit. Add the cost price in Stock to include them."
+            )
+        self.lbl_uncosted.setVisible(bool(names))
+        rows = report["rows"]
+        self.tbl_profit.setUpdatesEnabled(False)
+        try:
+            self.tbl_profit.setRowCount(len(rows))
+            for row, item in enumerate(rows):
+                self.tbl_profit.setItem(row, 0, QTableWidgetItem(str(item["product_name"])))
+                self.tbl_profit.setItem(row, 1, QTableWidgetItem(str(item["quantity"])))
+                self.tbl_profit.setItem(row, 2, QTableWidgetItem(self._rupees(item["revenue"])))
+                self.tbl_profit.setItem(row, 3, QTableWidgetItem(self._rupees(item["cost"])))
+                self.tbl_profit.setItem(row, 4, QTableWidgetItem(self._rupees(item["profit"])))
+        finally:
+            self.tbl_profit.setUpdatesEnabled(True)
 
     def _open_workspace(self, key: str):
         window = self.window()
@@ -173,7 +319,8 @@ class ReportsScreen(QWidget):
 
     def resizeEvent(self, event):
         width = event.size().width()
-        columns = 4 if width >= 1000 else (2 if width >= 720 else 1)
+        # Nine cards sit in a 3 x 3 grid on laptop and desktop widths.
+        columns = 3 if width >= 720 else (2 if width >= 480 else 1)
         self.chart_panel.setVisible(width >= 900 and event.size().height() >= 650)
         self._reflow_kpis(columns)
         super().resizeEvent(event)
@@ -200,6 +347,7 @@ class ReportsScreen(QWidget):
         value_label.setStyleSheet(f"font-weight: 800; color: {color};")
         card_layout.addWidget(title_label)
         card_layout.addWidget(value_label)
+        card.title_label = title_label
         card.val_label = value_label
         return card
 
@@ -228,7 +376,7 @@ class ReportsScreen(QWidget):
             collections = _REPORTS_CONTROLLER.credit_collections(selected_date)
             if sales is None or collections is None:
                 raise RuntimeError("The report could not be loaded. Retry before using these totals.")
-            return sales, collections
+            return sales, collections, _REPORTS_CONTROLLER.open_dues_total()
 
         def failed(message):
             for card in self._kpi_cards:
@@ -243,7 +391,7 @@ class ReportsScreen(QWidget):
         )
 
     def _apply_financials(self, payload):
-        sales, collections = payload
+        sales, collections, dues = payload
         self.payment_mix.set_values(list(sales.get("tender_breakdown", {}).items()))
         self.card_total.val_label.setText(f"Rs. {float(sales.get('total_sales', 0)):.2f}")
         self.card_refunds.val_label.setText(f"Rs. {float(sales['returns_total']):,.2f}")
@@ -253,6 +401,7 @@ class ReportsScreen(QWidget):
         self.card_digital.val_label.setText(f"Rs. {float(sales.get('digital_sales', 0)):.2f}")
         self.card_credit.val_label.setText(f"Rs. {float(sales.get('credit_sales', 0)):.2f}")
         self.card_collections.val_label.setText(f"Rs. {float(collections['net_total']):,.2f}")
+        self.card_dues.val_label.setText(f"Rs. {dues:,.2f}")
 
     def _load_current_tab(self, index):
         index = int(index)
@@ -272,6 +421,10 @@ class ReportsScreen(QWidget):
             key = "reports-audit"
             fn = lambda: _REPORTS_CONTROLLER.audit_log(75)
             apply = self._populate_audit
+        elif index == self._profit_index:
+            self._loading_tabs.discard(index)
+            self._refresh_profit()
+            return
         else:
             self._loading_tabs.discard(index)
             return
@@ -279,6 +432,7 @@ class ReportsScreen(QWidget):
         def completed(rows):
             self._loading_tabs.discard(index)
             self._loaded_tabs.add(index)
+            self._tab_rows[index] = list(rows or [])
             apply(rows or [])
 
         def failed(message):
@@ -339,6 +493,7 @@ class ReportsScreen(QWidget):
         self._load_current_tab(2)
 
     def refresh_all_reports(self):
+        self._apply_profit_visibility()
         self._loaded_tabs.clear()
         self._refresh_financials()
         self._load_current_tab(self.tabs.currentIndex())
@@ -374,55 +529,86 @@ class ReportsScreen(QWidget):
             values.append(item.text() if item else "")
         return values
 
+    @staticmethod
+    def _cell_value(text: str):
+        """Overview card text back to a number for the spreadsheet where it is one."""
+        cleaned = text.replace("Rs.", "").replace(",", "").strip()
+        try:
+            return int(cleaned) if cleaned.lstrip("-").isdigit() else Decimal(cleaned)
+        except (InvalidOperation, ValueError):
+            return text
+
+    def _export_sections(self, index: int):
+        """Overview plus the open tab, built from data this screen already loaded."""
+        sections = [(
+            f"Overview for {self._selected_date()}",
+            ["Measure", "Amount"],
+            [[card.title_label.text(), self._cell_value(card.val_label.text())] for card in self._kpi_cards],
+        )]
+        rows = self._tab_rows.get(index, [])
+        if index == 0:
+            sections.append(("Low Stock", ["Product", "Category", "In Stock", "Alert Level", "Price"], [
+                [item["product_name"], item["category"], item["stock_quantity"], item["reorder_level"],
+                 Decimal(str(item["unit_price"])).quantize(Decimal("0.01"))]
+                for item in rows
+            ]))
+        elif index == 1:
+            sections.append(("Expiry Alerts", ["Product", "Qty", "Expiry", "Days Left", "Category"], [
+                [item["product_name"], item["quantity"], item["expiry_date"], item["days_left"], item["category"]]
+                for item in rows
+            ]))
+        elif index == 2:
+            sections.append(("Activity Log", ["Time", "User", "Activity"], [
+                [item["timestamp"], item["username"], f"[{item['event_type']}] {item['description']}"]
+                for item in rows
+            ]))
+        elif index == self._profit_index and self._profit_report is not None:
+            report = self._profit_report
+            sections.append((
+                f"Profit from {report['start_date']} to {report['end_date']}",
+                ["Measure", "Amount"],
+                [
+                    ["Sales Revenue", report["revenue"]],
+                    ["Cost of Goods", report["cost"]],
+                    ["Profit", report["profit"]],
+                    ["Margin %", "" if report["margin_percent"] is None else report["margin_percent"]],
+                    ["Sales with cost not entered (not counted)", report["uncosted_revenue"]],
+                ],
+            ))
+            sections.append(("Profit by product", ["Product", "Units Sold", "Revenue", "Cost", "Profit"], [
+                [item["product_name"], item["quantity"], item["revenue"], item["cost"], item["profit"]]
+                for item in report["rows"]
+            ]))
+            if report["uncosted_products"]:
+                sections.append(("Cost not entered", ["Product"], [[name] for name in report["uncosted_products"]]))
+        return sections
+
     def export_csv(self):
+        index = self.tabs.currentIndex()
+        tab_name = self.tabs.tabText(index)
         path, _ = QFileDialog.getSaveFileName(
             self,
-            "Export Stock Report",
-            f"PharmaKhaato_Stock_{shop_today()}.csv",
+            "Export Report",
+            f"PharmaKhaato_{tab_name.replace(' ', '_')}_{shop_today()}.csv",
             "CSV Files (*.csv)",
         )
         if not path:
             return
 
+        sections = self._export_sections(index)
         self.btn_export.setEnabled(False)
         self.btn_export.setText("Exporting…")
 
-        def create_export():
-            low_rows = _REPORTS_CONTROLLER.reorder_stock() or []
-            expiry_rows = _REPORTS_CONTROLLER.expiry_alert(60) or []
-            with open(path, "w", newline="", encoding="utf-8") as handle:
-                writer = csv.writer(handle)
-                writer.writerow(["LOW STOCK"])
-                writer.writerow(["Product", "Category", "In Stock", "Alert Level", "Price"])
-                for item in low_rows:
-                    writer.writerow([
-                        ReportsController.spreadsheet_text(item["product_name"]),
-                        ReportsController.spreadsheet_text(item["category"]),
-                        item["stock_quantity"],
-                        item["reorder_level"],
-                        f"Rs. {float(item['unit_price']):.2f}",
-                    ])
-                writer.writerow([])
-                writer.writerow(["EXPIRING SOON"])
-                writer.writerow(["Product", "Qty", "Expiry", "Days Left", "Category"])
-                for item in expiry_rows:
-                    writer.writerow([
-                        ReportsController.spreadsheet_text(item["product_name"]),
-                        item["quantity"],
-                        ReportsController.spreadsheet_text(item["expiry_date"]),
-                        item["days_left"],
-                        ReportsController.spreadsheet_text(item["category"]),
-                    ])
-            return path
-
         def complete(saved_path):
             self.btn_export.setEnabled(True)
-            self.btn_export.setText("Export Stock Report")
+            self.btn_export.setText("Export Report")
             show_toast(self, f"Report saved to:\n{saved_path}", ToastType.SUCCESS)
 
         def failed(_message):
             self.btn_export.setEnabled(True)
-            self.btn_export.setText("Export Stock Report")
+            self.btn_export.setText("Export Report")
             QMessageBox.critical(self, "Could Not Export", "Could not save the report file. Try another location.")
 
-        self._tasks.run_latest("reports-export", create_export, complete, failed)
+        self._tasks.run_latest(
+            "reports-export", lambda: _REPORTS_CONTROLLER.export_report(path, sections), complete, failed,
+        )

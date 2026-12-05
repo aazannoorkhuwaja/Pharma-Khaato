@@ -481,6 +481,24 @@ class ReportsModel:
         from core.reports_service import get_audit_log_report
         return get_audit_log_report(limit)
 
+    def open_dues_total(self):
+        from decimal import Decimal
+        from core.credit_query_service import total_open_credit
+        # SUM(amount_due_minor)/100.0 is exact to the paisa once quantized.
+        return Decimal(str(total_open_credit())).quantize(Decimal("0.01"))
+
+    def export_report(self, path: str, sections) -> str:
+        from core.report_export import write_csv
+        return write_csv(path, sections)
+
+    def is_owner(self, employee_id) -> bool:
+        from core.permission_service import get_employee_role
+        return get_employee_role(employee_id) in {"admin", "administrator"}
+
+    def profit(self, start_date: str, end_date: str) -> dict:
+        from core.profit_report import get_profit_report
+        return get_profit_report(start_date, end_date)
+
 
 class SettingsModel:
     def get(self, key: str, default: str | None = None) -> str:
