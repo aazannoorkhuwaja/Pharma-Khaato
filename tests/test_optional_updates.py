@@ -238,3 +238,78 @@ def test_verified_update_requires_second_click_and_clear_checkout(qtbot, fresh_d
     qtbot.mouseClick(dialog.install_button, Qt.LeftButton)
     open_file.assert_called_once()
     assert Path(open_file.call_args.args[0].toLocalFile()) == installer
+
+
+def test_linux_update_is_saved_where_app_center_and_the_shop_can_find_it(monkeypatch, tmp_path):
+    """2.5.2 saved the package in a private /tmp folder that the App Center snap cannot read."""
+    import hashlib
+    import io
+    from core import update_download as service
+
+    name = 'Pharma-Khaato-99.0.0-linux-amd64.deb'
+    payload = b'package fixture'
+    base = f'https://github.com/{service.REPOSITORY}/releases/download/v99.0.0/{name}'
+    responses = {base: payload, base + '.sha256': f'{hashlib.sha256(payload).hexdigest()}  {name}\n'.encode()}
+    monkeypatch.setattr(service.urllib.request, 'urlopen', lambda url, timeout: io.BytesIO(responses[url]))
+    monkeypatch.setattr(service.platform, 'system', lambda: 'Linux')
+    monkeypatch.setenv('HOME', str(tmp_path))
+    monkeypatch.delenv('XDG_CONFIG_HOME', raising=False)
+    (tmp_path / 'Downloads').mkdir()
+    info = dict(latest_version='99.0.0', tag='v99.0.0', package_name=name)
+    first = Path(service.download_package(info))
+    assert first == tmp_path / 'Downloads' / name and first.read_bytes() == payload
+    # A second download of the same update replaces the earlier copy instead of failing.
+    assert Path(service.download_package(info)) == first
+    assert sorted(p.name for p in first.parent.iterdir()) == [name]
+
+
+@pytest.mark.parametrize('name', ['Pharma-Khaato-99.0.0-linux-amd64.deb', 'Pharma-Khaato-99.0.0-linux-x86_64.tar.gz'])
+def test_linux_install_command_closes_installs_and_reopens(tmp_path, name):
+    import shlex
+    from core.update_download import linux_install_command
+
+    path = tmp_path / "Owner's Downloads" / name
+    command = linux_install_command(str(path))
+    assert '\n' not in command
+    assert shlex.quote(str(path)) in command
+    assert "pkill -x 'pharma[-_]khaato'" in command
+    assert 'setsid -f' in command
+    if name.endswith('.deb'):
+        # Ask for the password before closing the app, so a cancelled prompt leaves it running.
+        assert command.startswith('sudo -v && ')
+        assert 'sudo apt install -y ' in command
+    else:
+        assert 'sudo' not in command
+        assert '/install.sh' in command
+
+
+def test_linux_update_shows_one_command_instead_of_opening_app_center(qtbot, fresh_db, monkeypatch, tmp_path):
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QApplication
+    from ui.dialogs import update_dialog as ui
+    from core.update_download import linux_install_command
+
+    state = ui.SessionState.get_instance()
+    monkeypatch.setattr(state, 'active_cart', [])
+    monkeypatch.setattr(state, 'pending_checkout', None)
+    package = tmp_path / 'Pharma-Khaato-99.0.0-linux-amd64.deb'
+    package.write_bytes(b'test fixture')
+    monkeypatch.setattr(ui.UpdateController, 'download', Mock(return_value=str(package)))
+    open_file = Mock(return_value=True)
+    monkeypatch.setattr(ui.QDesktopServices, 'openUrl', open_file)
+    shown = []
+    monkeypatch.setattr(ui.LinuxInstallDialog, 'exec', lambda self: shown.append(self) or 0)
+
+    dialog = ui.UpdateDialog(dict(release_notes='notes', latest_version='99.0.0', current_version='2.5.2',
+                                  download_url='https://example.invalid', package_name=package.name))
+    qtbot.addWidget(dialog)
+    dialog.show()
+    qtbot.mouseClick(dialog.install_button, Qt.LeftButton)
+    qtbot.waitUntil(lambda: dialog.install_button.text() == 'Show Install Command')
+    qtbot.mouseClick(dialog.install_button, Qt.LeftButton)
+    open_file.assert_not_called()
+    assert len(shown) == 1
+    assert shown[0].command.text() == linux_install_command(str(package))
+    assert shown[0].command.isReadOnly()
+    qtbot.mouseClick(shown[0].copy_button, Qt.LeftButton)
+    assert QApplication.clipboard().text() == linux_install_command(str(package))

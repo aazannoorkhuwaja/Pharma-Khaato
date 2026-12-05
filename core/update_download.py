@@ -2,7 +2,9 @@
 import hashlib
 import os
 from pathlib import Path
+import platform
 import re
+import shlex
 import shutil
 import subprocess
 import tempfile
@@ -11,6 +13,42 @@ import urllib.request
 from core.version_service import REPOSITORY, _parse_version
 
 MAX_PACKAGE_BYTES = 512 * 1024 * 1024
+
+
+def _linux_downloads_folder():
+    """The user's Downloads folder, which App Center and the owner can both see.
+
+    A private /tmp folder is invisible to sandboxed (snap) apps and is emptied on restart.
+    """
+    home = Path.home()
+    config = Path(os.environ.get('XDG_CONFIG_HOME') or home / '.config') / 'user-dirs.dirs'
+    folder = home / 'Downloads'
+    try:
+        for line in config.read_text(encoding='utf-8').splitlines():
+            if line.startswith('XDG_DOWNLOAD_DIR='):
+                value = line.split('=', 1)[1].strip().strip('"').replace('$HOME', str(home))
+                if value.startswith('/') and Path(value) != home:
+                    folder = Path(value)
+    except (OSError, UnicodeDecodeError):
+        pass
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        folder = home
+    return folder
+
+
+def linux_install_command(path):
+    """One Terminal command that closes Pharma Khaato, installs the verified package and reopens it."""
+    package = shlex.quote(str(path))
+    # Launched from the menu the process is named pharma-khaato (the symlink); directly, pharma_khaato.
+    close = "pkill -x 'pharma[-_]khaato'; sleep 1"
+    reopen = 'setsid -f pharma-khaato >/dev/null 2>&1'
+    if str(path).endswith('.deb'):
+        # Ask for the password first: a cancelled prompt must leave the app running.
+        return f'sudo -v && {{ {close}; sudo apt install -y {package} && {reopen}; }}'
+    return (f'{close}; D=$(mktemp -d) && tar -xzf {package} -C "$D" && sh "$D"/*/install.sh '
+            f'&& rm -rf "$D" && setsid -f "$HOME/.local/bin/pharma-khaato" >/dev/null 2>&1')
 
 
 def download_package(info):
@@ -28,12 +66,15 @@ def download_package(info):
     match = re.fullmatch(rb'([0-9a-fA-F]{64})\s+\*?' + re.escape(name.encode()) + rb'\s*', checksum)
     if not match or len(checksum) > 1024:
         raise ValueError('Invalid installer checksum file.')
-    directory = Path(tempfile.mkdtemp(prefix='pharma-update-'))
+    linux = platform.system() == 'Linux'
+    directory = _linux_downloads_folder() if linux else Path(tempfile.mkdtemp(prefix='pharma-update-'))
     target = directory / name
+    partial = directory / (name + '.part')
     try:
         digest = hashlib.sha256()
         total = 0
-        with urllib.request.urlopen(url, timeout=30) as response, target.open('xb') as dest:
+        partial.unlink(missing_ok=True)
+        with urllib.request.urlopen(url, timeout=30) as response, partial.open('xb') as dest:
             while block := response.read(1024 * 1024):
                 total += len(block)
                 if total > MAX_PACKAGE_BYTES:
@@ -42,6 +83,7 @@ def download_package(info):
                 digest.update(block)
         if not total or digest.hexdigest() != match[1].decode().lower():
             raise ValueError('Installer checksum did not match.')
+        os.replace(partial, target)
         if name.endswith('.exe'):
             powershell = Path(os.environ['SystemRoot']) / 'System32/WindowsPowerShell/v1.0/powershell.exe'
             subprocess.run([str(powershell), '-NoProfile', '-NonInteractive', '-Command',
@@ -49,5 +91,7 @@ def download_package(info):
                            env=dict(os.environ, PHARMA_UPDATE_FILE=str(target)), check=True, timeout=45)
         return str(target)
     except Exception:
-        shutil.rmtree(directory, ignore_errors=True)
+        partial.unlink(missing_ok=True)
+        if not linux:
+            shutil.rmtree(directory, ignore_errors=True)
         raise

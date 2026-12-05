@@ -2,6 +2,10 @@
 
 All notable product changes are recorded here. Dates refer to the engineering/release line; a build is not a production release until its launch-candidate gates and manual hardware acceptance are complete.
 
+## Unreleased — Linux updates
+
+- **Ubuntu: Start Installer did nothing.** The app handed the update to App Center, which as a snap cannot read the private temporary folder the update was saved in. On Linux the verified update is now saved in the Downloads folder, and the app shows one Terminal command, with a Copy button, that closes Pharma Khaato, installs the update and opens it again. Shops on 2.5.2 or 2.5.3 use the command in the [update guide](docs/UPGRADE_2_5_3.md) once.
+
 ## 2.5.3 — New sign-in, profit report and labels
 
 Fixes two crashes found in 2.5.2 and adds tools that read data, print or export. No database change: shops update from 2.5.2, 2.5.1 or 2.5.0 with their records, and can return to 2.5.2. [Update instructions](docs/UPGRADE_2_5_3.md) · [Release notes](docs/releases/2.5.3.md)

@@ -17,6 +17,14 @@ Pharma Khaato checks for updates by itself after sign-in when the computer has i
 2. Read what is fixed, then choose **Download Verified Update**. The app downloads the installer for your computer and checks it.
 3. Choose **Start Installer** (Windows Setup or the Ubuntu software installer) and follow the steps. On other Linux desktops choose **Open Verified Archive** and follow *Other Linux desktops* below.
 
+**Ubuntu: Start Installer does nothing?** In 2.5.2 and 2.5.3 the app saves the update in a private temporary folder that Ubuntu's App Center cannot open, so nothing appears. The downloaded file is still good. Open Terminal (Ctrl+Alt+T), paste this one command and press Enter. It asks for this computer's password, closes Pharma Khaato, installs 2.5.3 and opens Pharma Khaato again:
+
+```bash
+sudo -v && { pkill -x 'pharma[-_]khaato'; sleep 1; sudo apt install -y "$(ls -t /tmp/pharma-update-*/Pharma-Khaato-2.5.3-linux-amd64.deb | head -n 1)" && setsid -f pharma-khaato >/dev/null 2>&1; }
+```
+
+If it says the file is missing (for example after a restart), use *Ubuntu or Linux Mint* below. From the next update on, the app shows its own one-line command instead.
+
 Version **2.5.0** shows the update notice but does not download it itself: choose **Open Update Download** and follow the steps for your computer below.
 
 ## Windows 10 or 11
