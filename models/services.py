@@ -140,6 +140,26 @@ class InventoryModel:
         from core.inventory_service import get_all_products
         return get_all_products()
 
+    def label_data(self, product_id, batch_id=None):
+        from core.label_service import label_data
+        return label_data(product_id, batch_id)
+
+    def assign_internal_barcode(self, product_id, employee_id):
+        allowed, reason = self._manage(employee_id)
+        if not allowed:
+            return False, reason
+        from core.label_service import assign_internal_barcode
+        try:
+            return True, assign_internal_barcode(product_id, employee_id)
+        except ValueError as exc:
+            return False, str(exc)
+
+    @staticmethod
+    def barcode_modules(value):
+        """Code 128 module widths, or ValueError with a cashier-facing reason."""
+        from core.code128 import encode
+        return encode(value)
+
     def suppliers(self):
         from core.inventory_service import get_all_suppliers
         return get_all_suppliers()

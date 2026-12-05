@@ -451,11 +451,16 @@ class InventoryScreen(QWidget):
         self.btn_correct_stock = QPushButton("Count / Block Stock")
         self.btn_correct_stock.setEnabled(False)
         self.btn_correct_stock.clicked.connect(self.open_stock_correction)
+        self.btn_print_labels = QPushButton("Print Labels")
+        self.btn_print_labels.setEnabled(False)
+        self.btn_print_labels.setToolTip("Select a product first")
+        self.btn_print_labels.clicked.connect(self.open_label_printing)
 
         bar.addWidget(self.txt_catalog_search, 1)
         bar.addWidget(self.btn_selected_stock)
         bar.addWidget(self.btn_edit_prod)
         bar.addWidget(self.btn_correct_stock)
+        bar.addWidget(self.btn_print_labels)
         bar.addWidget(self.btn_add_prod)
         layout.addLayout(bar)
 
@@ -501,7 +506,8 @@ class InventoryScreen(QWidget):
         details.addWidget(details_scroll, 1)
         for text, callback in (("Receive Stock", self.quick_intake_selected),
                                ("Edit Medicine", self.open_edit_product_dialog),
-                               ("Count / Block Stock", self.open_stock_correction)):
+                               ("Count / Block Stock", self.open_stock_correction),
+                               ("Print Labels", self.open_label_printing)):
             button = QPushButton(text)
             button.clicked.connect(callback)
             details.addWidget(button)
@@ -1019,6 +1025,10 @@ class InventoryScreen(QWidget):
         self.btn_selected_stock.setEnabled(selected)
         self.btn_edit_prod.setEnabled(selected)
         self.btn_correct_stock.setEnabled(selected)
+        self.btn_print_labels.setEnabled(selected)
+        self.btn_print_labels.setToolTip(
+            "Print barcode labels for the selected product" if selected else "Select a product first"
+        )
         self.btn_selected_stock.setToolTip(
             "Receive stock for the selected product" if selected else "Select a product first"
         )
@@ -1057,6 +1067,17 @@ class InventoryScreen(QWidget):
                 self.refresh_catalog_data()
         self._tasks.run_latest("stock-count",lambda:_INVENTORY_CONTROLLER.stock_batches(product_id),complete,
                                lambda _details:show_toast(self,"Could not load stock. Try again.",ToastType.WARNING))
+
+    def open_label_printing(self):
+        product_id = self._selected_product_id()
+        if product_id is None:
+            show_toast(self, "Select a product first.", ToastType.INFO)
+            return
+        from ui.widgets.label_print_dialog import LabelPrintDialog
+        dialog = LabelPrintDialog(product_id, self, controller=_INVENTORY_CONTROLLER)
+        dialog.exec()
+        # A barcode created from the dialog shows in the details panel.
+        self._update_catalog_actions()
 
     def open_add_supplier_dialog(self):
         dialog = AddSupplierDialog(self)
