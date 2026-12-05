@@ -1531,7 +1531,10 @@ class POSScreen(QWidget):
                     return
         approval_token = None
         discount = self.spn_discount.value()
-        if subtotal > 0 and discount / subtotal * 100 > _POS_CONTROLLER.discount_threshold_pct:
+        user = SessionState.get_instance().current_user or {}
+        owner = str(user.get("occupation") or "").strip().lower() in {"admin", "administrator"}
+        # The checkout itself re-checks the role from the database; this only skips the dialog.
+        if not owner and subtotal > 0 and discount / subtotal * 100 > _POS_CONTROLLER.discount_threshold_pct:
             from ui.widgets.manager_auth_modal import ManagerAuthModal
             dialog = ManagerAuthModal(discount, subtotal, parent=self, employee_id=employee_id)
             if dialog.exec() != QDialog.Accepted or not dialog.approval_token:

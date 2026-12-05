@@ -80,6 +80,19 @@ def issue_discount_approval(username, password, operator_id, discount_amount, su
         return None, "Approval could not be recorded. Try again."
 
 
+OWNER_ROLES = {"admin", "administrator"}
+
+
+def is_owner(cur, employee_id):
+    """True when the active employee is the shop owner, read inside the sale's transaction."""
+    try:
+        cur.execute("SELECT occupation FROM Employee WHERE Employee_id=%s AND is_active=1", (int(employee_id),))
+    except (TypeError, ValueError, sqlite3.Error):
+        return False
+    row = cur.fetchone()
+    return bool(row) and str(row[0] or "").strip().lower() in OWNER_ROLES
+
+
 def validate_discount_approval(cur, token, operator_id, discount_amount, subtotal):
     """Consume an amount-bound approval inside the sale's own transaction."""
     if not isinstance(token, str) or len(token) > 200:
