@@ -41,6 +41,10 @@ hiddenimports = [
     'ui.dialogs.counter_connection_dialog', 'ui.screens.recovery_screen',
     'ui.screens.supplier_accounts', 'scripts.run_shop_server',
     'cryptography.x509', 'tzdata',
+    # 2.5.3 features, imported lazily from the model facades.
+    'core.code128', 'core.label_service', 'core.profit_report', 'core.report_export',
+    'core.sign_in_overview', 'core.whatsapp_link', 'ui.widgets.label_print_dialog', 'ui.theme.brand',
+    'PySide6.QtSvg',
 
     'sqlite3',
     'PySide6.QtCore',
