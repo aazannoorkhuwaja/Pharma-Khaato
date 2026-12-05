@@ -93,7 +93,7 @@ class CartTableWidget(QTableWidget):
                 if self.on_qty_change_callback:
                     self.on_qty_change_callback(row, 1)
                     return
-            elif event.key() in (Qt.Key_Minus, Qt.Key_Hyphen):
+            elif event.key() == Qt.Key_Minus:
                 if self.on_qty_change_callback:
                     self.on_qty_change_callback(row, -1)
                     return
