@@ -3,9 +3,19 @@ Shared pytest fixtures for Pharma-Khaato core test suite.
 Each test gets an isolated temp database via PHARMA_KHAATO_DATA_DIR.
 """
 
+import atexit
 import os
+import shutil
 import sys
 import tempfile
+
+# Loggers open app.log when their module is first imported, before any fixture
+# runs. Point the data folder at a throwaway directory first so a test run can
+# never write into the real shop's logs.
+_TEST_ROOT = tempfile.mkdtemp(prefix="pk-tests-")
+atexit.register(shutil.rmtree, _TEST_ROOT, ignore_errors=True)
+os.environ["PHARMA_KHAATO_TEST_LOG_ROOT"] = os.environ.get("PHARMA_KHAATO_DATA_DIR") or _TEST_ROOT
+os.environ.setdefault("PHARMA_KHAATO_DATA_DIR", _TEST_ROOT)
 
 import pytest
 
