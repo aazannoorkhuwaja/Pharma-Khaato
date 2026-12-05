@@ -46,32 +46,45 @@ def _has_cost(cost_minor) -> bool:
 
 
 # One row per sale line in range, with its bill's discount and subtotal for sharing.
+# Bill subtotals are summed only for the bills in range, never the whole sales history.
 _SALES_SQL = (
+    "WITH bill AS ("
+    "  SELECT sd.purchase_id, SUM(sd.line_subtotal_minor) AS subtotal_minor "
+    "  FROM Receipt r JOIN Sales_details sd ON sd.purchase_id = r.purchase_id "
+    "  WHERE r.printing_date BETWEEN %s AND %s GROUP BY sd.purchase_id) "
     "SELECT pr.product_name, sd.Quantity, sd.line_subtotal_minor, b.cost_price_minor, "
     "p.discount_amount_minor, bill.subtotal_minor "
-    "FROM Receipt r "
-    "JOIN Purchase p ON p.id = r.purchase_id "
-    "JOIN Sales_details sd ON sd.purchase_id = p.id "
+    "FROM bill "
+    "JOIN Purchase p ON p.id = bill.purchase_id "
+    "JOIN Sales_details sd ON sd.purchase_id = bill.purchase_id "
     "JOIN Batch b ON b.id = sd.batch_id "
-    "JOIN Products pr ON pr.id = b.product_id "
-    "JOIN (SELECT purchase_id, SUM(line_subtotal_minor) AS subtotal_minor "
-    "      FROM Sales_details GROUP BY purchase_id) bill ON bill.purchase_id = p.id "
-    "WHERE r.printing_date BETWEEN %s AND %s"
+    "JOIN Products pr ON pr.id = b.product_id"
 )
 
 # One row per returned line whose return date is in range, priced with the original bill's discount.
 _RETURNS_SQL = (
+    "WITH returned AS ("
+    "  SELECT id, purchase_id FROM Customer_Returns WHERE return_date BETWEEN %s AND %s), "
+    "bill AS ("
+    "  SELECT sd.purchase_id, SUM(sd.line_subtotal_minor) AS subtotal_minor FROM Sales_details sd "
+    "  WHERE sd.purchase_id IN (SELECT purchase_id FROM returned) GROUP BY sd.purchase_id) "
     "SELECT pr.product_name, ri.quantity, ri.subtotal_minor, b.cost_price_minor, "
     "p.discount_amount_minor, bill.subtotal_minor "
-    "FROM Customer_Returns cr "
+    "FROM returned cr "
     "JOIN Return_Items ri ON ri.return_id = cr.id "
     "JOIN Batch b ON b.id = ri.batch_id "
     "JOIN Products pr ON pr.id = b.product_id "
     "LEFT JOIN Purchase p ON p.id = cr.purchase_id "
-    "LEFT JOIN (SELECT purchase_id, SUM(line_subtotal_minor) AS subtotal_minor "
-    "           FROM Sales_details GROUP BY purchase_id) bill ON bill.purchase_id = cr.purchase_id "
-    "WHERE cr.return_date BETWEEN %s AND %s"
+    "LEFT JOIN bill ON bill.purchase_id = cr.purchase_id"
 )
+
+
+def _sales_params(start_date, end_date):
+    return (start_date, end_date)
+
+
+def _returns_params(start_date, end_date):
+    return (start_date, end_date)
 
 
 def get_profit_report(start_date: str, end_date: str) -> dict:
@@ -79,9 +92,9 @@ def get_profit_report(start_date: str, end_date: str) -> dict:
     if str(end_date) < str(start_date):
         start_date, end_date = end_date, start_date
     with get_db() as (_conn, cur):
-        cur.execute(_SALES_SQL, (start_date, end_date))
+        cur.execute(_SALES_SQL, _sales_params(start_date, end_date))
         sold = cur.fetchall()
-        cur.execute(_RETURNS_SQL, (start_date, end_date))
+        cur.execute(_RETURNS_SQL, _returns_params(start_date, end_date))
         returned = cur.fetchall()
 
     products: dict[str, dict] = {}

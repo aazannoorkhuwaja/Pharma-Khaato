@@ -266,3 +266,30 @@ def test_profit_tab_hidden_from_staff(qapp, seeded_shop, admin_emp_id, qtbot):
         _settle(qtbot)
     finally:
         state.clear_user()
+
+
+def test_demoted_owner_loses_profit_at_once(owner, admin_emp_id, seeded_shop):
+    """The role is read from Employee on every request, not from a cached copy."""
+    from controllers.reports_controller import ReportsController
+    controller = ReportsController()
+    controller.profit("2026-12-01", "2026-12-01")  # warms any role cache
+    conn = seeded_shop.get_conn()
+    conn.cursor().execute("UPDATE Employee SET occupation='Pharmacist' WHERE Employee_id=%s", (admin_emp_id,))
+    conn.commit()
+    try:
+        with pytest.raises(PermissionError):
+            controller.profit("2026-12-01", "2026-12-01")
+    finally:
+        conn.cursor().execute("UPDATE Employee SET occupation='Admin' WHERE Employee_id=%s", (admin_emp_id,))
+        conn.commit()
+
+
+def test_profit_queries_read_only_the_bills_in_range(seeded_shop):
+    """Sharing the discount must not add up every sale line the shop ever made."""
+    from core import profit_report
+    cur = seeded_shop.get_conn().cursor()
+    for sql, params in ((profit_report._SALES_SQL, profit_report._sales_params),
+                        (profit_report._RETURNS_SQL, profit_report._returns_params)):
+        cur.execute("EXPLAIN QUERY PLAN " + sql, params("2026-12-01", "2026-12-02"))
+        plan = [str(row[-1]) for row in cur.fetchall()]
+        assert not any(step.startswith("SCAN Sales_details") for step in plan), plan

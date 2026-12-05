@@ -520,8 +520,11 @@ class ReportsModel:
         return write_csv(path, sections)
 
     def is_owner(self, employee_id) -> bool:
-        from core.permission_service import get_employee_role
-        return get_employee_role(employee_id) in {"admin", "administrator"}
+        """Read the role from Employee now; the permission cache can be 30 seconds old."""
+        from core.db_engine import get_db
+        from core.manager_auth_service import is_owner
+        with get_db() as (_conn, cur):
+            return is_owner(cur, employee_id)
 
     def profit(self, start_date: str, end_date: str) -> dict:
         from core.profit_report import get_profit_report
