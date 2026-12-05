@@ -72,6 +72,17 @@ def admin_emp_id(seeded_shop):
 
 
 @pytest.fixture()
+def cashier_emp_id(seeded_shop, admin_emp_id):
+    """A cashier account: discounts above the limit need a manager's approval."""
+    from core import auth_service
+    ok, message = auth_service.create_employee("cashier1", "cashpass123", "Sara", "Khan", "Cashier", actor_id=admin_emp_id)
+    assert ok, message
+    cur = seeded_shop.get_conn().cursor()
+    cur.execute("SELECT Employee_id FROM Employee WHERE username='cashier1'")
+    return cur.fetchone()[0]
+
+
+@pytest.fixture()
 def cash_shift(seeded_shop, admin_emp_id):
     """An explicitly opened local counter for tests accepting physical cash."""
     from core.cash_session_service import open_session
