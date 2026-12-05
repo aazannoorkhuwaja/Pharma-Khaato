@@ -252,7 +252,8 @@ def test_linux_update_is_saved_where_app_center_and_the_shop_can_find_it(monkeyp
     responses = {base: payload, base + '.sha256': f'{hashlib.sha256(payload).hexdigest()}  {name}\n'.encode()}
     monkeypatch.setattr(service.urllib.request, 'urlopen', lambda url, timeout: io.BytesIO(responses[url]))
     monkeypatch.setattr(service.platform, 'system', lambda: 'Linux')
-    monkeypatch.setenv('HOME', str(tmp_path))
+    # Path.home() ignores HOME on Windows, where CI also runs this test.
+    monkeypatch.setattr(service.Path, 'home', lambda: tmp_path)
     monkeypatch.delenv('XDG_CONFIG_HOME', raising=False)
     (tmp_path / 'Downloads').mkdir()
     info = dict(latest_version='99.0.0', tag='v99.0.0', package_name=name)
