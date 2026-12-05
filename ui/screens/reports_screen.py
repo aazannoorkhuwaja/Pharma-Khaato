@@ -153,12 +153,138 @@ class ReportsScreen(QWidget):
         audit_layout.addWidget(self.tbl_audit)
         self.tabs.addTab(audit_tab, "Activity Log")
 
+        self._build_profit_tab()
+
         self.tabs.currentChanged.connect(self._load_current_tab)
         layout.addWidget(self.tabs, 1)
 
         # These methods only schedule work; the screen can paint immediately.
         self._refresh_financials()
         self._load_current_tab(self.tabs.currentIndex())
+
+    def _build_profit_tab(self):
+        """Owner-only profit for a date range; the controller enforces the role again."""
+        self.profit_tab = QWidget()
+        profit_layout = QVBoxLayout(self.profit_tab)
+        profit_layout.setSpacing(10)
+
+        range_row = QHBoxLayout()
+        self.profit_from = QDateEdit()
+        self.profit_to = QDateEdit()
+        for label_text, picker in (("From", self.profit_from), ("To", self.profit_to)):
+            picker.setDate(shop_qdate())
+            picker.setCalendarPopup(True)
+            picker.setAccessibleName(f"Profit {label_text.lower()} date")
+            picker.dateChanged.connect(self._refresh_profit)
+            range_row.addWidget(QLabel(label_text))
+            range_row.addWidget(picker)
+        range_row.addStretch(1)
+        profit_layout.addLayout(range_row)
+
+        profit_kpis = QGridLayout()
+        profit_kpis.setHorizontalSpacing(12)
+        self.card_revenue = self.create_kpi_card("Sales Revenue", "Rs. 0.00", ThemeTokens.ACCENT)
+        self.card_cost = self.create_kpi_card("Cost of Goods", "Rs. 0.00", ThemeTokens.WARNING)
+        self.card_profit = self.create_kpi_card("Profit", "Rs. 0.00", ThemeTokens.SUCCESS)
+        self.card_margin = self.create_kpi_card("Margin", "–", ThemeTokens.INFO)
+        self._profit_cards = [self.card_revenue, self.card_cost, self.card_profit, self.card_margin]
+        for column, card in enumerate(self._profit_cards):
+            profit_kpis.addWidget(card, 0, column)
+            profit_kpis.setColumnStretch(column, 1)
+        profit_layout.addLayout(profit_kpis)
+
+        self.lbl_uncosted = QLabel()
+        self.lbl_uncosted.setWordWrap(True)
+        self.lbl_uncosted.setStyleSheet(f"color: {ThemeTokens.WARNING}; font-weight: 600;")
+        self.lbl_uncosted.hide()
+        profit_layout.addWidget(self.lbl_uncosted)
+
+        self.tbl_profit = QTableWidget(0, 5)
+        self.tbl_profit.setHorizontalHeaderLabels(["Product", "Units Sold", "Revenue", "Cost", "Profit"])
+        self.tbl_profit.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
+        for column in range(1, 5):
+            self.tbl_profit.horizontalHeader().setSectionResizeMode(column, QHeaderView.ResizeToContents)
+        polish_table(self.tbl_profit)
+        self.tbl_profit.verticalHeader().setVisible(False)
+        self.tbl_profit.setEditTriggers(QTableWidget.NoEditTriggers)
+        profit_layout.addWidget(self.tbl_profit, 1)
+
+        self._profit_report = None
+        self._profit_index = self.tabs.addTab(self.profit_tab, "Profit")
+        self._apply_profit_visibility()
+
+    @staticmethod
+    def _signed_in_owner() -> bool:
+        from ui.app.state.session_state import SessionState
+        user = SessionState.get_instance().current_user or {}
+        return str(user.get("occupation") or "").strip().lower() in {"admin", "administrator"}
+
+    def _apply_profit_visibility(self):
+        owner = self._signed_in_owner()
+        if not owner and self.tabs.currentIndex() == self._profit_index:
+            self.tabs.setCurrentIndex(0)
+        self.tabs.setTabVisible(self._profit_index, owner)
+        if not owner:
+            self._profit_report = None
+            self._populate_profit(None)
+
+    @staticmethod
+    def _rupees(value) -> str:
+        return f"Rs. {float(value):,.2f}"
+
+    def _refresh_profit(self, *_):
+        if not self._signed_in_owner() or self.tabs.currentIndex() != self._profit_index:
+            # Load when the owner opens the tab; a hidden tab never queries profit.
+            self._loaded_tabs.discard(self._profit_index)
+            return
+        start = self.profit_from.date().toString("yyyy-MM-dd")
+        end = self.profit_to.date().toString("yyyy-MM-dd")
+        for card in self._profit_cards:
+            card.val_label.setText("…")
+        self._loading_tabs.add(self._profit_index)
+
+        def completed(report):
+            self._loading_tabs.discard(self._profit_index)
+            self._loaded_tabs.add(self._profit_index)
+            self._populate_profit(report)
+
+        def failed(message):
+            self._loading_tabs.discard(self._profit_index)
+            for card in self._profit_cards:
+                card.val_label.setText("Unavailable")
+            self._task_failed("profit report", message)
+
+        self._tasks.run_latest("profit", lambda: _REPORTS_CONTROLLER.profit(start, end), completed, failed)
+
+    def _populate_profit(self, report):
+        self._profit_report = report
+        report = report or {"revenue": 0, "cost": 0, "profit": 0, "margin_percent": None,
+                            "uncosted_revenue": 0, "uncosted_products": [], "rows": []}
+        self.card_revenue.val_label.setText(self._rupees(report["revenue"]))
+        self.card_cost.val_label.setText(self._rupees(report["cost"]))
+        self.card_profit.val_label.setText(self._rupees(report["profit"]))
+        margin = report["margin_percent"]
+        self.card_margin.val_label.setText("–" if margin is None else f"{float(margin):.2f}%")
+        names = report["uncosted_products"]
+        if names:
+            shown = ", ".join(names[:5]) + (f" and {len(names) - 5} more" if len(names) > 5 else "")
+            self.lbl_uncosted.setText(
+                f"Cost not entered for {shown}. {self._rupees(report['uncosted_revenue'])} of sales from these "
+                "items is not counted in profit. Add the cost price in Stock to include them."
+            )
+        self.lbl_uncosted.setVisible(bool(names))
+        rows = report["rows"]
+        self.tbl_profit.setUpdatesEnabled(False)
+        try:
+            self.tbl_profit.setRowCount(len(rows))
+            for row, item in enumerate(rows):
+                self.tbl_profit.setItem(row, 0, QTableWidgetItem(str(item["product_name"])))
+                self.tbl_profit.setItem(row, 1, QTableWidgetItem(str(item["quantity"])))
+                self.tbl_profit.setItem(row, 2, QTableWidgetItem(self._rupees(item["revenue"])))
+                self.tbl_profit.setItem(row, 3, QTableWidgetItem(self._rupees(item["cost"])))
+                self.tbl_profit.setItem(row, 4, QTableWidgetItem(self._rupees(item["profit"])))
+        finally:
+            self.tbl_profit.setUpdatesEnabled(True)
 
     def _open_workspace(self, key: str):
         window = self.window()
@@ -272,6 +398,10 @@ class ReportsScreen(QWidget):
             key = "reports-audit"
             fn = lambda: _REPORTS_CONTROLLER.audit_log(75)
             apply = self._populate_audit
+        elif index == self._profit_index:
+            self._loading_tabs.discard(index)
+            self._refresh_profit()
+            return
         else:
             self._loading_tabs.discard(index)
             return
@@ -339,6 +469,7 @@ class ReportsScreen(QWidget):
         self._load_current_tab(2)
 
     def refresh_all_reports(self):
+        self._apply_profit_visibility()
         self._loaded_tabs.clear()
         self._refresh_financials()
         self._load_current_tab(self.tabs.currentIndex())

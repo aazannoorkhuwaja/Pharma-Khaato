@@ -481,6 +481,14 @@ class ReportsModel:
         from core.reports_service import get_audit_log_report
         return get_audit_log_report(limit)
 
+    def is_owner(self, employee_id) -> bool:
+        from core.permission_service import get_employee_role
+        return get_employee_role(employee_id) in {"admin", "administrator"}
+
+    def profit(self, start_date: str, end_date: str) -> dict:
+        from core.profit_report import get_profit_report
+        return get_profit_report(start_date, end_date)
+
 
 class SettingsModel:
     def get(self, key: str, default: str | None = None) -> str:
