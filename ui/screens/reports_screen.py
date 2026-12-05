@@ -85,9 +85,10 @@ class ReportsScreen(QWidget):
         self.card_digital = self.create_kpi_card("Card & Wallets", "Rs. 0.00", ThemeTokens.ACCENT)
         self.card_credit = self.create_kpi_card("Customer Credit Sales", "Rs. 0.00", ThemeTokens.WARNING)
         self.card_collections = self.create_kpi_card("Net Credit Collected", "Rs. 0.00", ThemeTokens.SUCCESS)
+        self.card_dues = self.create_kpi_card("Customer Dues Outstanding", "Rs. 0.00", ThemeTokens.WARNING)
         self._kpi_cards = [
             self.card_total, self.card_refunds, self.card_net, self.card_tx, self.card_cash,
-            self.card_digital, self.card_credit, self.card_collections,
+            self.card_digital, self.card_credit, self.card_collections, self.card_dues,
         ]
         self._kpi_columns = 0
         self._reflow_kpis(3)
@@ -354,7 +355,7 @@ class ReportsScreen(QWidget):
             collections = _REPORTS_CONTROLLER.credit_collections(selected_date)
             if sales is None or collections is None:
                 raise RuntimeError("The report could not be loaded. Retry before using these totals.")
-            return sales, collections
+            return sales, collections, _REPORTS_CONTROLLER.open_dues_total()
 
         def failed(message):
             for card in self._kpi_cards:
@@ -369,7 +370,7 @@ class ReportsScreen(QWidget):
         )
 
     def _apply_financials(self, payload):
-        sales, collections = payload
+        sales, collections, dues = payload
         self.payment_mix.set_values(list(sales.get("tender_breakdown", {}).items()))
         self.card_total.val_label.setText(f"Rs. {float(sales.get('total_sales', 0)):.2f}")
         self.card_refunds.val_label.setText(f"Rs. {float(sales['returns_total']):,.2f}")
@@ -379,6 +380,7 @@ class ReportsScreen(QWidget):
         self.card_digital.val_label.setText(f"Rs. {float(sales.get('digital_sales', 0)):.2f}")
         self.card_credit.val_label.setText(f"Rs. {float(sales.get('credit_sales', 0)):.2f}")
         self.card_collections.val_label.setText(f"Rs. {float(collections['net_total']):,.2f}")
+        self.card_dues.val_label.setText(f"Rs. {dues:,.2f}")
 
     def _load_current_tab(self, index):
         index = int(index)

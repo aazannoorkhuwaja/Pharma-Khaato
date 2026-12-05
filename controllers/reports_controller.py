@@ -25,6 +25,10 @@ class ReportsController:
     def audit_log(self, limit=50):
         return self.model.audit_log(limit)
 
+    def open_dues_total(self):
+        """Customer credit still owed across all customers, in rupees (Decimal)."""
+        return self.model.open_dues_total()
+
     @staticmethod
     def _signed_in_employee():
         from ui.app.state.session_state import SessionState
