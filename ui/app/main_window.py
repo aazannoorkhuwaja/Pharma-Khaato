@@ -24,6 +24,11 @@ from controllers.shop_clock import shop_now, clock_zone_warning
 _CASH_CONTROLLER = CashSessionController()
 
 
+def _read_shop_name():
+    from controllers.auth_controller import AuthController
+    return AuthController().sign_in_overview().get("shop_name") or ""
+
+
 def _qt_button_text(text: str) -> str:
     return str(text).replace("&", "&&")
 
@@ -38,9 +43,7 @@ class MainWindow(QMainWindow):
                 "Access Denied: Unauthenticated attempt to instantiate MainWindow without an active login session."
             )
 
-        import os
-        mode = "Practice shop" if os.getenv("PHARMA_KHAATO_PRACTICE") == "1" else "Pharmacy POS"
-        self.setWindowTitle(f"{ApplicationSettings.DISPLAY_NAME} — {mode}")
+        self.setWindowTitle(ApplicationSettings.DISPLAY_NAME)
         self.resize(1366, 768)
         self.setMinimumSize(LayoutMetrics.SHELL_MIN_WIDTH, LayoutMetrics.SHELL_MIN_HEIGHT)
         self.current_user = SessionState.get_instance().current_user
@@ -238,6 +241,7 @@ class MainWindow(QMainWindow):
         self.status_bar.addPermanentWidget(self.hint_label)
 
         self._shift_tasks = AsyncTaskRunner(self)
+        self._shift_tasks.run(_read_shop_name, self._apply_shop_name, lambda _details: None)
         SessionState.get_instance().cash_session_changed.connect(self._show_shift_status)
         if self.current_user:
             self.set_active_user(self.current_user)
@@ -246,6 +250,12 @@ class MainWindow(QMainWindow):
         self._apply_sidebar_density(self.width(), force=True)
         self.update_clock()
         ThemeManager.events.changed.connect(self.refresh_theme_toggle_label)
+
+
+    def _apply_shop_name(self, name):
+        from shiboken6 import isValid
+        if isValid(self) and name:
+            self.setWindowTitle(f"{ApplicationSettings.DISPLAY_NAME} — {name}")
 
     def resizeEvent(self, event):
         self._apply_sidebar_density(event.size().width())
