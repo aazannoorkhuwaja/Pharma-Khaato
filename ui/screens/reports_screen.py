@@ -3,7 +3,7 @@
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 
-from PySide6.QtWidgets import (
+from PySide6.QtWidgets import (QSizePolicy, 
     QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, QPushButton,
     QTableWidget, QTableWidgetItem, QHeaderView, QDateEdit, QFileDialog,
     QMessageBox, QTabWidget, QScrollArea, QFrame,
@@ -214,6 +214,8 @@ class ReportsScreen(QWidget):
 
         self.lbl_uncosted = QLabel()
         self.lbl_uncosted.setWordWrap(True)
+        # Let the notice take the tab's width and wrap, instead of widening the page.
+        self.lbl_uncosted.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Minimum)
         self.lbl_uncosted.setStyleSheet(f"color: {ThemeTokens.WARNING}; font-weight: 600;")
         self.lbl_uncosted.hide()
         profit_layout.addWidget(self.lbl_uncosted)
