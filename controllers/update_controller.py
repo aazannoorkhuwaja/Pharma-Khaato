@@ -13,6 +13,11 @@ class UpdateController:
         return download_package(info)
 
     @staticmethod
+    def linux_install_command(path):
+        from core.update_download import linux_install_command
+        return linux_install_command(path)
+
+    @staticmethod
     def enabled():
         from core.counter_preferences import read
         try:
