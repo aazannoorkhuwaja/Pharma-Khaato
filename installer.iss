@@ -4,7 +4,7 @@
 
 #define MyAppName "Pharma Khaato"
 #ifndef MyAppVersion
-  #define MyAppVersion "2.5.2"
+  #define MyAppVersion "2.5.3"
 #endif
 #define MyAppPublisher "Pharma Khaato"
 #define MyAppExeName "pharma_khaato.exe"

@@ -2,6 +2,25 @@
 
 All notable product changes are recorded here. Dates refer to the engineering/release line; a build is not a production release until its launch-candidate gates and manual hardware acceptance are complete.
 
+## 2.5.3 — New sign-in, profit report and labels
+
+Fixes two crashes found in 2.5.2 and adds tools that read data, print or export. No database change: shops update from 2.5.2, 2.5.1 or 2.5.0 with their records, and can return to 2.5.2. [Update instructions](docs/UPGRADE_2_5_3.md) · [Release notes](docs/releases/2.5.3.md)
+
+Fixes
+- Keys pressed in the cart no longer crash the app (`Qt.Key_Hyphen` does not exist in PySide6).
+- Windows are closed and deleted before the app exits, so closing on Ubuntu no longer ends in a segmentation fault from late Qt teardown.
+- The owner's own discounts skip manager approval; the checkout reads the seller's role inside the sale transaction. Cashiers still need approval above their limit.
+- Running the test suite no longer writes into a real shop's `app.log`.
+
+New
+- Khata-capsule logo as the window, taskbar, Windows installer and Linux menu icon; the window title names the pharmacy.
+- Sign-in shows the shop, this computer's role, the last backup and open shifts (read off the UI thread), with Show password, a Caps Lock warning, Forgot password? with recovery codes, and a confirmed "Set up another pharmacy". Its text follows the text-size setting.
+- Profit report (owner): revenue minus the cost of the batches sold, with the bill discount shared across lines, tax excluded, returns counted on their return date, and lines without a batch cost listed separately.
+- Customer Dues Outstanding on the owner overview; Export Report saves the overview and the open report as UTF-8 CSV with BOM, with formula cells escaped.
+- Same-salt, same-strength alternatives on New Sale when a medicine is out of stock; the cashier chooses.
+- Send on WhatsApp builds a `wa.me` link with the receipt for the customer's Pakistani mobile number, from New Sale and Returns & Refunds; nothing is sent automatically.
+- Print Labels: Code 128 barcode labels with name, price and expiry, with size in mm and a preview. A product without a barcode can be given `PK` + its id, which is audited.
+
 ## 2.5.2 — Field test fixes
 
 Fixes from field testing 2.5.1. No database change: shops update from 2.5.1 or 2.5.0 with their records, and can return to 2.5.1. [Update instructions](docs/UPGRADE_2_5_2.md) · [Release notes](docs/releases/2.5.2.md)
