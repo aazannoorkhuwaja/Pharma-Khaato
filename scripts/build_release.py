@@ -61,6 +61,7 @@ def package_linux(version: str) -> Path:
     shutil.copy2(ROOT / "packaging" / "linux" / "install.sh", stage)
     shutil.copy2(ROOT / "packaging" / "linux" / "uninstall.sh", stage)
     shutil.copy2(ROOT / "packaging" / "linux" / "START-HERE.html", stage)
+    shutil.copy2(ROOT / "packaging" / "linux" / "pharma-khaato.svg", stage)
     shutil.copy2(ROOT / "LICENSE", stage)
     for script in (stage / "install.sh", stage / "uninstall.sh", app_stage / "pharma_khaato"):
         if script.exists():
@@ -99,6 +100,9 @@ def package_debian(version: str) -> Path:
     desktop = stage / "usr" / "share" / "applications"
     desktop.mkdir(parents=True)
     shutil.copy2(ROOT / "packaging/linux/pharma-khaato.desktop", desktop)
+    icons = stage / "usr" / "share" / "icons" / "hicolor" / "scalable" / "apps"
+    icons.mkdir(parents=True)
+    shutil.copy2(ROOT / "packaging/linux/pharma-khaato.svg", icons)
     docs = stage / "usr" / "share" / "doc" / "pharma-khaato"
     docs.mkdir(parents=True)
     shutil.copy2(ROOT / "LICENSE", docs / "copyright")

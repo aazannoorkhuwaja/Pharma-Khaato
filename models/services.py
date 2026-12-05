@@ -24,6 +24,10 @@ class AppModel:
 
 
 class AuthModel:
+    def sign_in_overview(self):
+        from core.sign_in_overview import sign_in_overview
+        return sign_in_overview()
+
     def enroll_owner_recovery(self, username, password):
         from core.auth_service import enroll_owner_recovery
         return enroll_owner_recovery(username, password)

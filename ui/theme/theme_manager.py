@@ -235,10 +235,6 @@ class ThemeManager:
         QWidget#workspace, QWidget#paymentSummaryBody {{ background: {bg}; }}
         QScrollArea#referenceWorkArea, QWidget#referenceWorkBody {{ background: {bg}; }}
         QWidget#paymentSummaryBody {{ background: {surf}; }}
-        QLabel#brandCross {{
-            background: {accent}; color: white; border-radius: 8px;
-            font-size: {int(28 * scale)}px; font-weight: 900;
-        }}
         QLabel#shortcutStrip {{
             background: {surf}; border: 1px solid {bd_sub};
             border-radius: {r_sm}px; padding: 6px 10px;

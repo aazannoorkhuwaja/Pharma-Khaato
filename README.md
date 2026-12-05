@@ -21,11 +21,11 @@ An offline pharmacy checkout for Windows and Linux. Scan medicines, print bills,
 | --- | --- |
 | Start a new pharmacy | Launch **Pharma Khaato** on the new shop computer. On first launch, complete pharmacy setup and create the owner account. Enter only the tax and discount rates approved for your shop. |
 | Returning after an upgrade or reinstall | Sign in with your existing shop account. Reinstalling preserves the shop’s records. |
-| Starting fresh for training | Select **Create a fresh practice shop…** on the sign-in screen. On Windows you can also open **Pharma Khaato - Practice Shop** from Start. On Ubuntu run `pharma-khaato --practice --new` for a new practice shop. |
+| Starting fresh for training | Select **Set up another pharmacy** on the sign-in screen, then **Set up pharmacy**. Your current shop is not changed. On Windows you can also open **Pharma Khaato - Practice Shop** from Start. On Ubuntu run `pharma-khaato --practice --new` for a new practice shop. |
 
 **Own more than one pharmacy?** Set up each location on its own shop computer. On a shared PC with the default installation, use a separate Windows or Ubuntu user account for each pharmacy. Launch the regular app from that account, create the pharmacy and its owner login, and keep its backups separately. Version 2.5.2 has no in-app branch switcher or combined reporting. Shared counters connect to one pharmacy.
 
-**Owner access.** While you still know your password, enter your owner username on the sign-in screen and choose **Owner recovery code** to create a code. Store it offline. Staff who lose access should ask the shop administrator for a password reset.
+**Owner access.** While you still know your password, enter your owner username on the sign-in screen, choose **Forgot password?**, then **Create a recovery code…**. Store it offline. Staff who lose access should ask the shop administrator for a password reset.
 
 ## Make your first practice sale
 

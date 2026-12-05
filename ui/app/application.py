@@ -103,6 +103,8 @@ def run_app():
     app.setOrganizationDomain(ApplicationSettings.APP_ID)
     app.aboutToQuit.connect(app_controller.shutdown)
     app.setStyle("Fusion")
+    from ui.theme.brand import brand_icon
+    app.setWindowIcon(brand_icon())
     QThreadPool.globalInstance().setMaxThreadCount(app_controller.worker_thread_limit())
 
     instance_lock = _acquire_single_instance(app, app_controller)

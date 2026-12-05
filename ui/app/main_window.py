@@ -69,17 +69,20 @@ class MainWindow(QMainWindow):
         sidebar_layout.setContentsMargins(12, 16, 12, 16)
         sidebar_layout.setSpacing(8)
 
-        self.brand_label = QLabel("PHARMA KHAATO")
+        self.brand_label = QLabel("Pharma Khaato")
         self.brand_label.setObjectName("sidebarBrand")
         self.brand_label.setWordWrap(True)
         self.sub_brand = QLabel("Pharmacy Billing & Stock")
         self.sub_brand.setObjectName("sidebarCaption")
         self.sub_brand.setWordWrap(True)
         brand_row = QHBoxLayout()
-        self.brand_cross = QLabel("+")
-        self.brand_cross.setObjectName("brandCross")
+        from ui.theme.brand import brand_pixmap
+        self.brand_cross = QLabel()
+        self.brand_cross.setObjectName("brandMark")
         self.brand_cross.setAlignment(Qt.AlignCenter)
         self.brand_cross.setFixedSize(36, 36)
+        self.brand_cross.setPixmap(brand_pixmap(36, self.devicePixelRatioF()))
+        self.brand_cross.setAccessibleName("Pharma Khaato")
         brand_row.addWidget(self.brand_cross)
         brand_text = QVBoxLayout()
         brand_text.setSpacing(2)
@@ -268,7 +271,7 @@ class MainWindow(QMainWindow):
         for key, text, short_text, shortcut_key in self._nav_items:
             label = text if mode == "full" else short_text if mode == "compact" else ""
             self.nav_buttons[key].setText(_qt_button_text(label))
-        self.brand_label.setText("" if mode == "mini" else "Pharma-Khaato")
+        self.brand_label.setText("" if mode == "mini" else "Pharma Khaato")
         self.brand_label.setVisible(mode != "mini")
         self._fit_sidebar_height()
         self.btn_tools.setText("Tools" if mode == "mini" else "Shop Tools")
