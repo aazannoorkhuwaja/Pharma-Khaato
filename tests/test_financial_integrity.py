@@ -124,12 +124,12 @@ def test_cash_requires_matching_counter_and_full_tender(seeded_shop, admin_emp_i
     assert result.cash_received == 20 and result.change_due == 5
 
 
-def test_large_discount_needs_consumable_backend_approval(seeded_shop, admin_emp_id):
+def test_large_discount_needs_consumable_backend_approval(seeded_shop, cashier_emp_id):
     from core.manager_auth_service import issue_discount_approval
     from core.pos_service import POSTransactionEngine
-    req = request(admin_emp_id, discount=5)
+    req = request(cashier_emp_id, discount=5)
     assert not POSTransactionEngine.process_checkout(req).success
-    token, message = issue_discount_approval("admin", "secret123", admin_emp_id, 5, 15)
+    token, message = issue_discount_approval("admin", "secret123", cashier_emp_id, 5, 15)
     assert token, message
     req.manager_approval_token = token
     result = POSTransactionEngine.process_checkout(req)

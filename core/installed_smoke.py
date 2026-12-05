@@ -132,6 +132,25 @@ def run():
             assert repeated.purchase_id == sale.purchase_id and repeated.duplicate
             _progress('receipt')
             assert receipt_for_sale(sale.purchase_id)['receipt_text']
+            _progress('release_2_5_3_services')
+            from core.code128 import encode
+            from core.label_service import label_data
+            from core.product_search_service import same_salt_alternatives
+            from core.profit_report import get_profit_report
+            from core.report_export import write_csv
+            from core.whatsapp_link import receipt_link
+            profit = get_profit_report('2000-01-01', '2099-12-31')
+            # The check batch has no cost entered, so the sale is listed as uncosted, not as profit.
+            if 'Check Medicine 500mg' not in profit['uncosted_products'] or not profit['uncosted_revenue']:
+                raise RuntimeError('The profit report did not include the installed check sale.')
+            link = receipt_link(sale.purchase_id, '0300 1234567')
+            assert str(link['url']).startswith('https://wa.me/923001234567?text=')
+            label = label_data(product[0])
+            assert label['barcode'] == 'CHECK-001' and encode(label['barcode'])
+            assert isinstance(same_salt_alternatives('Check Medicine'), list)
+            export = Path(directory) / 'installed-check-export.csv'
+            write_csv(str(export), [('Check', ['Item', 'Value'], [['Total', '30']])])
+            assert export.read_bytes().startswith(b'\xef\xbb\xbf')
             _progress('backup_and_legacy_history')
             from core.backup_service import backup_database, _validate_sqlite_database
             snapshot = require(backup_database('installed_check'))
@@ -166,6 +185,16 @@ def run():
             from config import ApplicationSettings
             from ui.dialogs.about_dialog import AboutDialog
             from ui.dialogs.update_dialog import UpdateDialog
+            _progress('brand_and_label_dialog')
+            from ui.theme.brand import brand_pixmap
+            from ui.widgets.label_print_dialog import LabelPrintDialog
+            if brand_pixmap(64).isNull():
+                raise RuntimeError('The Pharma Khaato logo did not load from the installed files.')
+            labels = LabelPrintDialog(product[0])
+            widgets.append(labels)
+            labels.show()
+            app.processEvents()
+            labels.close()
             _progress('about_and_update_dialogs')
             about = AboutDialog(SimpleNamespace(poll=lambda **kwargs: None))
             widgets.append(about)
@@ -192,7 +221,7 @@ def run():
                     raise RuntimeError('Background screen checks did not finish within 15 seconds.')
             _dispose_windows(app, widgets)
             SessionState.get_instance().clear_user()
-            print('PASS: installed migrations, first-use owner setup, login, stock, cash, checkout/retry, receipt, fresh/legacy backups, TLS certificate, eight screens, credits and update dialogs')
+            print('PASS: installed migrations, first-use owner setup, login, stock, cash, checkout/retry, receipt, fresh/legacy backups, TLS certificate, eight screens, 2.5.3 profit/labels/WhatsApp/export/logo, credits and update dialogs')
             return 0
         finally:
             _progress('cleanup')

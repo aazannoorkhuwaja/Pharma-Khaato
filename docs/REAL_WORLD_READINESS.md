@@ -17,7 +17,7 @@ This change targets a single computer, loose tablet/strip/box sales, and multipl
 
 ## Automated evidence
 
-The full source regression suite, isolated business-flow check, eight-screen offscreen check and Linux frozen-build smoke are run during integration. Observed results are recorded in [VALIDATION_2_4_0.md](VALIDATION_2_4_0.md). Tests exercise simulated failures and concurrent requests; they do not prove physical power-loss resilience or native hardware compatibility.
+The full source regression suite, isolated business-flow check, eight-screen offscreen check and Linux frozen-build smoke are run during integration. Observed results are recorded in [VALIDATION_2_4_0.md](engineering/VALIDATION_2_4_0.md). Tests exercise simulated failures and concurrent requests; they do not prove physical power-loss resilience or native hardware compatibility.
 
 Reproduce source checks from the repository root:
 

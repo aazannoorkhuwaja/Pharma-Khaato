@@ -101,7 +101,8 @@ def test_sign_in_help_explains_preserved_accounts_without_changing_them(qapp, se
     from ui.screens import login_screen
     from controllers.auth_controller import AuthController
     notices = []
-    monkeypatch.setattr(login_screen.QMessageBox,'information',lambda parent,title,text:notices.append(text))
+    # The help box offers recovery actions, so it is a QMessageBox instance; record its text and close it.
+    monkeypatch.setattr(login_screen.QMessageBox,'exec',lambda box:notices.append(box.text()) or 0)
     dialog = login_screen.LoginDialog()
     try:
         dialog.btn_sign_in_help.click()

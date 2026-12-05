@@ -21,6 +21,6 @@ Established POS products include inventory, staff access, returns and checkout w
 
 All eight observed defects have targeted changes: scrolling Settings and sidebar layouts, full supplier money columns, larger invoice entry area, live semantic text colours, synchronized theme selection, two-line customer suggestions, correctly sized unit editors and separated account/navigation areas. Expired lots now say Expired. Legacy NULL contact-field search and stale invoice unit choices also receive regression coverage.
 
-Local real-stylesheet checks cover both themes at 100%, 125% and 150%. CI must additionally pass on Windows/Linux and Python 3.12/3.14 at the final commit. Physical printing, owner stock/cash reconciliation and clean real-shop setup remain field acceptance steps; see [Shop Trial](SHOP_TRIAL.md).
+Local real-stylesheet checks cover both themes at 100%, 125% and 150%. CI must additionally pass on Windows/Linux and Python 3.12/3.14 at the final commit. Physical printing, owner stock/cash reconciliation and clean real-shop setup remain field acceptance steps; see [Shop Trial](../SHOP_TRIAL.md).
 
 The recording contains old test records. No packaging change deletes or resets existing business data. The package specification includes code/schema/migrations, not a live business database. A clean install and existing-data upgrade are separate acceptance cases.

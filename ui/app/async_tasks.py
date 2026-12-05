@@ -35,13 +35,18 @@ class _FunctionTask(QRunnable):
     @Slot()
     def run(self):
         try:
-            value = self.fn()
-        except Exception:
-            self.signals.error.emit(traceback.format_exc())
-        else:
-            self.signals.result.emit(value)
-        finally:
-            self.signals.finished.emit()
+            try:
+                value = self.fn()
+            except Exception:
+                self.signals.error.emit(traceback.format_exc())
+            else:
+                self.signals.result.emit(value)
+            finally:
+                self.signals.finished.emit()
+        except RuntimeError:
+            # The application is shutting down and Qt already deleted the signal
+            # object. Nobody is left to receive the result; drop it quietly.
+            pass
 
 
 class AsyncTaskRunner(QObject):
@@ -69,9 +74,26 @@ class AsyncTaskRunner(QObject):
     ) -> None:
         task = _FunctionTask(fn)
         self._track(task)
-        task.signals.result.connect(on_result)
+
+        def owner_alive():
+            # A screen closed by sign-out or window close deletes this runner with
+            # it; a late result must not touch that screen's deleted widgets.
+            from shiboken6 import isValid
+            if not isValid(self):
+                return False
+            parent = self.parent()
+            return parent is None or isValid(parent)
+
+        def deliver_result(value):
+            if owner_alive():
+                on_result(value)
+
+        task.signals.result.connect(deliver_result)
         if on_error is not None:
-            task.signals.error.connect(on_error)
+            def deliver_error(message):
+                if owner_alive():
+                    on_error(message)
+            task.signals.error.connect(deliver_error)
         self._pool.start(task)
 
     def run_latest(

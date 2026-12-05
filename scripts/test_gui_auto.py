@@ -65,13 +65,15 @@ def run_gui_verification() -> int:
     login.txt_password.setText(DEMO_ADMIN_PASSWORD)
     _capture(app, login, "01_login_screen.png", 100)
     login.handle_login()
-    for _attempt in range(100):
+    # Password hashing is deliberately slow; shared CI runners can take several seconds.
+    for _attempt in range(600):
         if not login._signing_in:
             break
         QTest.qWait(50)
         app.processEvents()
     if not SessionState.get_instance().current_user:
-        raise RuntimeError("Demo administrator login failed in GUI smoke test")
+        state = "still signing in after 30 s" if login._signing_in else login.lbl_error.text()
+        raise RuntimeError(f"Demo administrator login failed in GUI smoke test: {state}")
 
     current_user = SessionState.get_instance().current_user
     window = MainWindow()

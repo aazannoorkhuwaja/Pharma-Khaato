@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Pharma Khaato">
+  <rect width="256" height="256" rx="58" fill="#152843"/>
+  <g transform="rotate(-40 128 128)">
+    <path d="M128 84 H80 a44 44 0 0 0 0 88 H128 Z" fill="#12B07A"/>
+    <path d="M128 84 H176 a44 44 0 0 1 0 88 H128 Z" fill="#F3F7FC"/>
+  </g>
+</svg>

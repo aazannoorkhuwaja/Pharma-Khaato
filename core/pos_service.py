@@ -467,8 +467,9 @@ def _execute_checkout(request):
             if request.expected_total is not None and _finite_money(request.expected_total, "Expected total") != Decimal(str(financials.price_with_tax)):
                 raise ValueError("The bill changed. Refresh the total and try again.")
             subtotal = sum((Decimal(str(i["subtotal"])) for i in final_items),Decimal("0.00"))
-            from core.manager_auth_service import discount_requires_authorization, validate_discount_approval
-            if discount_requires_authorization(float(extra_discount),float(subtotal)):
+            from core.manager_auth_service import discount_requires_authorization, is_owner, validate_discount_approval
+            # The owner sets prices and approves discounts, so their own discount needs no second approval.
+            if discount_requires_authorization(float(extra_discount),float(subtotal)) and not is_owner(cur, request.employee_id):
                 allowed, reason = validate_discount_approval(cur,request.manager_approval_token,request.employee_id,float(extra_discount),float(subtotal))
                 if not allowed:
                     raise ValueError(reason)

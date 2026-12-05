@@ -3,4 +3,4 @@ Pharma Khaato supports offline pharmacy checkout, batch inventory, customer dues
 
 Cash received at checkout must be an exact number of paisa. A cashier can correct a rejected amount using the same checkout request. A retry of a completed sale uses its recorded payment and receipt.
 
-The [site protocol](../docs/PHARMACY_SITE_ACCEPTANCE.md) defines the operating scenarios a pharmacy must verify on its equipment.
+The [site protocol](../../PHARMACY_SITE_ACCEPTANCE.md) defines the operating scenarios a pharmacy must verify on its equipment.

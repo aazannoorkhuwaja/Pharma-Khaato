@@ -6,8 +6,9 @@ APP_ROOT="${XDG_DATA_HOME:-$HOME/.local/share}/pharma-khaato"
 INSTALL_DIR="$APP_ROOT/app"
 BIN_DIR="$HOME/.local/bin"
 DESKTOP_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+ICON_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps"
 [ -x "$BASE_DIR/app/pharma_khaato" ] || { echo 'Application files are missing. Extract the entire download first.' >&2; exit 1; }
-mkdir -p "$APP_ROOT" "$BIN_DIR" "$DESKTOP_DIR"
+mkdir -p "$APP_ROOT" "$BIN_DIR" "$DESKTOP_DIR" "$ICON_DIR"
 # Copy first so a failed copy leaves the existing installation usable.
 STAGE=$(mktemp -d "$APP_ROOT/.install-XXXXXXXX")
 trap 'rm -rf "$STAGE"' EXIT HUP INT TERM
@@ -37,4 +38,5 @@ while IFS= read -r line; do
         *) printf '%s\n' "$line" ;;
     esac
 done < "$BASE_DIR/pharma-khaato.desktop" > "$DESKTOP_DIR/pharma-khaato.desktop"
+if [ -f "$BASE_DIR/pharma-khaato.svg" ]; then cp "$BASE_DIR/pharma-khaato.svg" "$ICON_DIR/pharma-khaato.svg"; fi
 printf '%s\n' 'Installed. Open Pharma Khaato from your applications menu.'

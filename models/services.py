@@ -24,6 +24,10 @@ class AppModel:
 
 
 class AuthModel:
+    def sign_in_overview(self):
+        from core.sign_in_overview import sign_in_overview
+        return sign_in_overview()
+
     def enroll_owner_recovery(self, username, password):
         from core.auth_service import enroll_owner_recovery
         return enroll_owner_recovery(username, password)
@@ -128,6 +132,10 @@ class InventoryModel:
         from core.product_search_service import search_sellable_products
         return search_sellable_products(term)
 
+    def same_salt_alternatives(self, term: str, limit: int = 8):
+        from core.product_search_service import same_salt_alternatives
+        return same_salt_alternatives(term, limit)
+
     def product_by_barcode(self, barcode: str):
         from core.product_search_service import get_product_by_barcode
         return get_product_by_barcode(barcode)
@@ -135,6 +143,26 @@ class InventoryModel:
     def products(self):
         from core.inventory_service import get_all_products
         return get_all_products()
+
+    def label_data(self, product_id, batch_id=None):
+        from core.label_service import label_data
+        return label_data(product_id, batch_id)
+
+    def assign_internal_barcode(self, product_id, employee_id):
+        allowed, reason = self._manage(employee_id)
+        if not allowed:
+            return False, reason
+        from core.label_service import assign_internal_barcode
+        try:
+            return True, assign_internal_barcode(product_id, employee_id)
+        except ValueError as exc:
+            return False, str(exc)
+
+    @staticmethod
+    def barcode_modules(value):
+        """Code 128 module widths, or ValueError with a cashier-facing reason."""
+        from core.code128 import encode
+        return encode(value)
 
     def suppliers(self):
         from core.inventory_service import get_all_suppliers
@@ -285,6 +313,10 @@ class POSModel:
     def receipt_for_sale(self, purchase_id):
         from core.receipt_service import receipt_for_sale
         return receipt_for_sale(purchase_id)
+
+    def whatsapp_receipt(self, purchase_id, phone=None):
+        from core.whatsapp_link import receipt_link
+        return receipt_link(purchase_id, phone)
 
     def reprint_receipt(self, purchase_id):
         from core.receipt_service import reprint_sale_receipt
@@ -476,6 +508,27 @@ class ReportsModel:
     def audit_log(self, limit: int):
         from core.reports_service import get_audit_log_report
         return get_audit_log_report(limit)
+
+    def open_dues_total(self):
+        from decimal import Decimal
+        from core.credit_query_service import total_open_credit
+        # SUM(amount_due_minor)/100.0 is exact to the paisa once quantized.
+        return Decimal(str(total_open_credit())).quantize(Decimal("0.01"))
+
+    def export_report(self, path: str, sections) -> str:
+        from core.report_export import write_csv
+        return write_csv(path, sections)
+
+    def is_owner(self, employee_id) -> bool:
+        """Read the role from Employee now; the permission cache can be 30 seconds old."""
+        from core.db_engine import get_db
+        from core.manager_auth_service import is_owner
+        with get_db() as (_conn, cur):
+            return is_owner(cur, employee_id)
+
+    def profit(self, start_date: str, end_date: str) -> dict:
+        from core.profit_report import get_profit_report
+        return get_profit_report(start_date, end_date)
 
 
 class SettingsModel:

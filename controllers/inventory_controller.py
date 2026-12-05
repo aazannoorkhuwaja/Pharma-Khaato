@@ -45,6 +45,21 @@ class InventoryController:
         from ui.app.state.session_state import SessionState
         return int((SessionState.get_instance().current_user or {})["id"])
 
+    def label_data(self, product_id, batch_id=None):
+        return self.model.label_data(product_id, batch_id)
+
+    def assign_internal_barcode(self, product_id):
+        """Give a product without a barcode the shop's own ``PK`` code; returns (ok, code or reason)."""
+        allowed, reason = self._mutation_allowed()
+        if not allowed:
+            return False, reason
+        return self._after_inventory_mutation(
+            self.model.assign_internal_barcode(product_id, employee_id=self._employee_id()))
+
+    @staticmethod
+    def barcode_modules(value):
+        return InventoryModel.barcode_modules(value)
+
     def sell_units(self, product_id):
         return self.model.sell_units(product_id)
 

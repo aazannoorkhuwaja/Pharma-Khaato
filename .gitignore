@@ -62,3 +62,6 @@ backups/*
 
 release/
 dist_installer/
+
+# Local agent tooling
+skills-lock.json

@@ -5,6 +5,10 @@ class AuthController:
     def __init__(self, model: AuthModel | None = None):
         self.model = model or AuthModel()
 
+    def sign_in_overview(self):
+        """This shop's name, backup and open shifts for the sign-in screen (call off the UI thread)."""
+        return self.model.sign_in_overview()
+
     def enroll_owner_recovery(self, username, password):
         return self.model.enroll_owner_recovery(username.strip(), password)
 

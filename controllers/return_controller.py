@@ -18,6 +18,12 @@ class ReturnController:
             return None
         return self.model.sale(purchase_id)
 
+    @staticmethod
+    def whatsapp_receipt(purchase_id, phone=None):
+        """Link for a looked-up past sale; opened only by the cashier's click."""
+        from models import POSModel
+        return POSModel().whatsapp_receipt(purchase_id, phone)
+
     def operation_status(self, operation_id, employee_id):
         return self.model.operation_status(operation_id, employee_id)
 

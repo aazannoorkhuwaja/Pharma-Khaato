@@ -1,6 +1,6 @@
 # 2.4.0 integration evidence
 
-Verified in the cloud Linux workspace on 17 October 2026 (UTC), using Python 3.12.14 and Qt/PySide6 6.7.2. This records engineering checks; native Windows and physical shop acceptance remain open as listed in [Real-world readiness](REAL_WORLD_READINESS.md).
+Verified in the cloud Linux workspace on 17 October 2026 (UTC), using Python 3.12.14 and Qt/PySide6 6.7.2. This records engineering checks; native Windows and physical shop acceptance remain open as listed in [Real-world readiness](../REAL_WORLD_READINESS.md).
 
 | Check | Result |
 | --- | --- |
@@ -18,11 +18,11 @@ Verified in the cloud Linux workspace on 17 October 2026 (UTC), using Python 3.1
 
 The source smoke uses a temporary shop and forces local routing. Demo and GUI scripts use `.demo-data`; no real shop database is included in the release. The release script runs the frozen functional smoke before producing the versioned archive and SHA-256 sidecar. Release artifacts are generated locally under `release/`; they have not been published or deployed.
 
-Operator instructions: [Quick start](OPERATOR_QUICK_START.md).
+Operator instructions: [Quick start](../OPERATOR_QUICK_START.md).
 
 ## Windows-first delivery follow-up
 
-The source suite now passes **222 tests** (29.49 seconds in this Linux environment), including build-script startup without a custom PYTHONPATH, Windows data-folder selection and rejection of windowed executables that exit without a valid success report. A fresh PyInstaller build passes the updated report-based functional smoke. Windows CI/release gates and installer smoke scripts are configured but have **not run in this Linux workspace**. See [Windows delivery](WINDOWS_DELIVERY.md) for the exact pending native checks.
+The source suite now passes **222 tests** (29.49 seconds in this Linux environment), including build-script startup without a custom PYTHONPATH, Windows data-folder selection and rejection of windowed executables that exit without a valid success report. A fresh PyInstaller build passes the updated report-based functional smoke. Windows CI/release gates and installer smoke scripts are configured but have **not run in this Linux workspace**. See [Windows delivery](../WINDOWS_DELIVERY.md) for the exact pending native checks.
 
 ## Credits and optional updates follow-up
 

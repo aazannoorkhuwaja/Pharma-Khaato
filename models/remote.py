@@ -47,7 +47,13 @@ class RemoteModel:
                     return self.client.logout()
                 if name == 'ensure_daily_backup':
                     return True, 'Backups are managed on the main shop computer.'
+            if self.model_name == 'ReportsModel' and name == 'export_report':
+                from models.services import LOCAL_MODELS
+                return LOCAL_MODELS['ReportsModel']().export_report(*args, **kwargs)
             if self.model_name == 'AuthModel':
+                if name == 'sign_in_overview':
+                    from models.services import LOCAL_MODELS
+                    return LOCAL_MODELS['AuthModel']().sign_in_overview()
                 if name in {'enroll_owner_recovery', 'recover_owner_access'}:
                     return False, 'Use owner recovery on the main shop computer.'
                 if name == 'login':

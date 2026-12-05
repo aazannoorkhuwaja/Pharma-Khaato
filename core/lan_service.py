@@ -72,6 +72,15 @@ OPERATIONS['POSModel']['catalog_matches']=('pos.sell',False)
 OPERATIONS['CashSessionModel']['last_closed_session']=('cash.own_shift',False)
 OPERATIONS['CashSessionModel']['session_movements']=('cash.own_shift',False)
 
+# 2.5.3: reads for alternatives, labels, WhatsApp receipts, dues and profit, and the
+# audited barcode assignment. Profit is additionally limited to the owner in _prepare.
+# Report export writes a file the operator chose, so it stays on the counter (models/remote.py).
+OPERATIONS['InventoryModel'].update({'same_salt_alternatives':('pos.sell',False),'label_data':('inventory.read',False),
+    'assign_internal_barcode':('inventory.manage',True)})
+OPERATIONS['POSModel']['whatsapp_receipt']=('pos.sell',False)
+OPERATIONS['ReportsModel'].update({'open_dues_total':('reports.read',False),'is_owner':('reports.read',False),
+    'profit':('reports.read',False)})
+
 REPLAY_SAFE = {
     ('InventoryModel','receive_invoice'),('InventoryModel','pay_supplier'),('InventoryModel','return_to_supplier'),
     ('CashSessionModel','open_session'),
@@ -233,6 +242,12 @@ class ShopService:
             raise ShopAPIError(403, "Your staff account does not have permission for this action.")
         if not isinstance(args, list) or not isinstance(kwargs, dict):
             raise ShopAPIError(400, "The counter sent invalid request information.")
+        if model_name == "ReportsModel" and method_name == "profit":
+            from core.db_engine import get_db
+            from core.manager_auth_service import is_owner
+            with get_db() as (_conn, cur):
+                if not is_owner(cur, actor):
+                    raise ShopAPIError(403, "Only the shop owner can see profit.")
         model = self._model(model_name, session)
         if method_name == "process_checkout" and model_name == "POSModel":
             from core.pos_service import CheckoutRequest

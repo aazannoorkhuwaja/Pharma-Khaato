@@ -8,11 +8,12 @@ import tempfile
 import uuid
 from decimal import Decimal
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QUrl
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QLineEdit, QPushButton,
     QTableWidget, QTableWidgetItem, QHeaderView, QSpinBox, QComboBox,
-    QMessageBox, QFormLayout, QScrollArea, QBoxLayout,
+    QMessageBox, QFormLayout, QScrollArea, QBoxLayout, QInputDialog,
 )
 
 from controllers.return_controller import ReturnController
@@ -72,7 +73,15 @@ class ReturnsScreen(QWidget):
         self.lbl_sale_summary = QLabel("Enter a sale number to begin.")
         self.lbl_sale_summary.setWordWrap(True)
         set_tone(self.lbl_sale_summary, "secondary")
-        lookup_layout.addWidget(self.lbl_sale_summary)
+        summary_row = QHBoxLayout()
+        summary_row.addWidget(self.lbl_sale_summary, 1)
+        self.btn_whatsapp = QPushButton("Send on WhatsApp")
+        self.btn_whatsapp.setToolTip("Opens WhatsApp with this sale's receipt. Check it there, then press send.")
+        self.btn_whatsapp.setAccessibleName("Send this receipt on WhatsApp")
+        self.btn_whatsapp.setEnabled(False)
+        self.btn_whatsapp.clicked.connect(lambda: self._send_whatsapp_receipt())
+        summary_row.addWidget(self.btn_whatsapp, 0, Qt.AlignTop)
+        lookup_layout.addLayout(summary_row)
         layout.addWidget(lookup_card)
 
         items_card = Card()
@@ -200,6 +209,7 @@ class ReturnsScreen(QWidget):
             return
         self._tasks.invalidate("return-lookup")
         self.current_sale = None
+        self.btn_whatsapp.setEnabled(False)
         self._qty_widgets.clear()
         self.tbl_items.setRowCount(0)
         self.lbl_sale_summary.setText("Enter a sale number to begin.")
@@ -215,6 +225,7 @@ class ReturnsScreen(QWidget):
             return
         self._tasks.invalidate("return-lookup")
         self.current_sale = None
+        self.btn_whatsapp.setEnabled(False)
         self._qty_widgets.clear()
         self.tbl_items.setRowCount(0)
         self.btn_process.setEnabled(False)
@@ -241,6 +252,7 @@ class ReturnsScreen(QWidget):
 
         self.btn_find.setEnabled(False)
         self.current_sale = None
+        self.btn_whatsapp.setEnabled(False)
         self._qty_widgets.clear()
         self.tbl_items.setRowCount(0)
         self.btn_process.setEnabled(False)
@@ -270,6 +282,7 @@ class ReturnsScreen(QWidget):
     def _apply_sale_lookup(self, raw, sale):
         if not sale:
             self.current_sale = None
+            self.btn_whatsapp.setEnabled(False)
             self._qty_widgets.clear()
             self.tbl_items.setRowCount(0)
             self.btn_process.setEnabled(False)
@@ -278,6 +291,7 @@ class ReturnsScreen(QWidget):
             return
 
         self.current_sale = sale
+        self.btn_whatsapp.setEnabled(True)
         self.lbl_sale_summary.setText(
             f"Sale #{sale['purchase_id']} • {sale['sale_date']} {sale['sale_time']}\n"
             f"Customer: {sale['customer_name']} • Payment: {sale['payment_method']} • "
@@ -286,6 +300,37 @@ class ReturnsScreen(QWidget):
         )
         self.populate_items(sale["lines"])
         self.btn_process.setEnabled(any(line["remaining_returnable"] > 0 for line in sale["lines"]))
+
+    def _send_whatsapp_receipt(self, phone=None):
+        """Open the shop's WhatsApp with this sale's receipt; only on a click."""
+        if not self.current_sale:
+            return
+        purchase_id = self.current_sale["purchase_id"]
+        self.btn_whatsapp.setEnabled(False)
+        self.btn_whatsapp.setText("Preparing…")
+        def still_shown():
+            return bool(self.current_sale) and self.current_sale["purchase_id"] == purchase_id
+        def done():
+            self.btn_whatsapp.setText("Send on WhatsApp")
+            self.btn_whatsapp.setEnabled(still_shown())
+        def complete(link):
+            done()
+            if not still_shown():
+                return
+            if link.get("url"):
+                QDesktopServices.openUrl(QUrl(link["url"]))
+                show_toast(self, f"Sale #{purchase_id}: {link['reason']}", ToastType.SUCCESS)
+                return
+            prompt = "Customer's mobile number, e.g. 0300 1234567:"
+            if phone:
+                prompt = "That is not a mobile number. " + prompt
+            typed, ok = QInputDialog.getText(self, "Send on WhatsApp", prompt)
+            if ok and typed.strip():
+                self._send_whatsapp_receipt(typed.strip())
+        def failed(_details):
+            done()
+            show_toast(self, "The WhatsApp message could not be prepared. Try again.", ToastType.WARNING)
+        self._tasks.run(lambda: _RETURN_CONTROLLER.whatsapp_receipt(purchase_id, phone), complete, failed)
 
     def populate_items(self, lines):
         self._qty_widgets.clear()

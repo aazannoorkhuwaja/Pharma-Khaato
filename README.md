@@ -2,16 +2,16 @@
 
 An offline pharmacy checkout for Windows and Linux. Scan medicines, print bills, track stock by expiry date, and see what customers owe.
 
-[![CI on main](https://github.com/aazannoorkhuwaja/Pharma-Khaato/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/aazannoorkhuwaja/Pharma-Khaato/actions/workflows/ci.yml) [![Official release](https://img.shields.io/badge/release-2.5.2-blue)](https://github.com/aazannoorkhuwaja/Pharma-Khaato/releases/tag/v2.5.2) [![License MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+[![CI on main](https://github.com/aazannoorkhuwaja/Pharma-Khaato/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/aazannoorkhuwaja/Pharma-Khaato/actions/workflows/ci.yml) [![Official release](https://img.shields.io/badge/release-2.5.3-blue)](https://github.com/aazannoorkhuwaja/Pharma-Khaato/releases/tag/v2.5.3) [![License MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-**[Download for Windows](https://github.com/aazannoorkhuwaja/Pharma-Khaato/releases/download/v2.5.2/Pharma-Khaato-2.5.2-Setup-Windows-x64.exe)** · **[Download for Ubuntu](https://github.com/aazannoorkhuwaja/Pharma-Khaato/releases/download/v2.5.2/Pharma-Khaato-2.5.2-linux-amd64.deb)** · [All packages and checksums](https://github.com/aazannoorkhuwaja/Pharma-Khaato/releases/tag/v2.5.2)
+**[Download for Windows](https://github.com/aazannoorkhuwaja/Pharma-Khaato/releases/download/v2.5.3/Pharma-Khaato-2.5.3-Setup-Windows-x64.exe)** · **[Download for Ubuntu](https://github.com/aazannoorkhuwaja/Pharma-Khaato/releases/download/v2.5.3/Pharma-Khaato-2.5.3-linux-amd64.deb)** · [All packages and checksums](https://github.com/aazannoorkhuwaja/Pharma-Khaato/releases/tag/v2.5.3)
 
 ![Captioned practice-shop tour covering setup, shift opening, stock receiving, checkout, customer dues, returns, reports, staff, and recovery](docs/images/practice-counter-tour.gif)
 
 ## Install
 
 - **Windows 10 or 11, x64.** Open the downloaded Setup file, then launch Pharma Khaato from Start. Windows may warn that the installer is unsigned; use only the file from the official release.
-- **Ubuntu, amd64.** From the download folder, run `sudo apt install ./Pharma-Khaato-2.5.2-linux-amd64.deb`, then launch `pharma-khaato`.
+- **Ubuntu, amd64.** From the download folder, run `sudo apt install ./Pharma-Khaato-2.5.3-linux-amd64.deb`, then launch `pharma-khaato`.
 
 **Already using 2.5.1 or 2.5.0?** Open **About Pharma Khaato → Check for Updates**, or follow the [update instructions for Windows and Linux](docs/UPGRADE_2_5_2.md). Your shop records are kept; make a backup first.
 
@@ -21,11 +21,11 @@ An offline pharmacy checkout for Windows and Linux. Scan medicines, print bills,
 | --- | --- |
 | Start a new pharmacy | Launch **Pharma Khaato** on the new shop computer. On first launch, complete pharmacy setup and create the owner account. Enter only the tax and discount rates approved for your shop. |
 | Returning after an upgrade or reinstall | Sign in with your existing shop account. Reinstalling preserves the shop’s records. |
-| Starting fresh for training | Select **Create a fresh practice shop…** on the sign-in screen. On Windows you can also open **Pharma Khaato - Practice Shop** from Start. On Ubuntu run `pharma-khaato --practice --new` for a new practice shop. |
+| Starting fresh for training | Select **Set up another pharmacy** on the sign-in screen, then **Set up pharmacy**. Your current shop is not changed. On Windows you can also open **Pharma Khaato - Practice Shop** from Start. On Ubuntu run `pharma-khaato --practice --new` for a new practice shop. |
 
-**Own more than one pharmacy?** Set up each location on its own shop computer. On a shared PC with the default installation, use a separate Windows or Ubuntu user account for each pharmacy. Launch the regular app from that account, create the pharmacy and its owner login, and keep its backups separately. Version 2.5.2 has no in-app branch switcher or combined reporting. Shared counters connect to one pharmacy.
+**Own more than one pharmacy?** Set up each location on its own shop computer. On a shared PC with the default installation, use a separate Windows or Ubuntu user account for each pharmacy. Launch the regular app from that account, create the pharmacy and its owner login, and keep its backups separately. Version 2.5.3 has no in-app branch switcher or combined reporting. Shared counters connect to one pharmacy.
 
-**Owner access.** While you still know your password, enter your owner username on the sign-in screen and choose **Owner recovery code** to create a code. Store it offline. Staff who lose access should ask the shop administrator for a password reset.
+**Owner access.** While you still know your password, enter your owner username on the sign-in screen, choose **Forgot password?**, then **Create a recovery code…**. Store it offline. Staff who lose access should ask the shop administrator for a password reset.
 
 ## Make your first practice sale
 

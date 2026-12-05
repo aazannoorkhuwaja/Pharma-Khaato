@@ -213,3 +213,43 @@ def test_cashier_can_distinguish_missing_stock_and_read_only_own_close(lan_shop)
         client.call('CashSessionModel', 'last_closed_session', lan_shop['admin'])
     # The host supplies the authenticated employee and counter for this read.
     assert client.call('CashSessionModel', 'last_closed_session') is None
+
+
+def test_2_5_3_reads_reach_counters_and_profit_stays_owner_only(lan_shop):
+    from core.auth_service import create_employee
+    from core.permission_service import clear_permission_cache
+    owner = lan_shop["connect"]("Counter-A")
+    assert isinstance(owner.call("InventoryModel", "same_salt_alternatives", "TestMed"), list)
+    assert owner.call("InventoryModel", "label_data", 1)
+    assert owner.call("ReportsModel", "open_dues_total") >= 0
+    assert owner.call("ReportsModel", "is_owner", lan_shop["admin"]) is True
+    assert "profit" in owner.call("ReportsModel", "profit", "2000-01-01", "2100-01-01")
+    assert create_employee("boss2", "managerpass", "Shift", "Manager", "Manager", actor_id=lan_shop["admin"])[0]
+    clear_permission_cache()
+    manager = lan_shop["connect"]("Counter-B", "boss2", "managerpass")
+    assert manager.call("ReportsModel", "open_dues_total") >= 0
+    with pytest.raises(ShopAuthorizationError):
+        manager.call("ReportsModel", "profit", "2000-01-01", "2100-01-01")
+    # The host supplies the actor, so a manager can ask only about themself.
+    assert manager.call("ReportsModel", "is_owner", None) is False
+    with pytest.raises(ShopAuthorizationError):
+        manager.call("ReportsModel", "is_owner", lan_shop["admin"])
+    with pytest.raises(ShopOperationError):
+        manager.call("ReportsModel", "export_report", str(lan_shop["tmp"] / "x.csv"), [])
+
+
+def test_counter_keeps_sign_in_overview_and_export_local(tmp_path, monkeypatch):
+    from models.remote import RemoteModel
+
+    class NoNetwork:
+        terminal_id = "Counter-A"
+        def call(self, *args, **kwargs):
+            raise AssertionError("must not be sent to the main computer")
+
+    monkeypatch.setattr("core.lan_config.load_counter_config",
+                        lambda: {"terminal_id": "Counter-A", "server_url": "https://shop-host:8443"})
+    overview = RemoteModel("AuthModel", NoNetwork()).sign_in_overview()
+    assert overview["role"] == "counter" and overview["counter_name"] == "Counter-A"
+    target = tmp_path / "report.csv"
+    RemoteModel("ReportsModel", NoNetwork()).export_report(str(target), [("Summary", ["Item", "Value"], [["Total", "1"]])])
+    assert target.read_bytes().startswith(b"\xef\xbb\xbf")

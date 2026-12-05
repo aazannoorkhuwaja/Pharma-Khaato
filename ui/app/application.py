@@ -103,6 +103,8 @@ def run_app():
     app.setOrganizationDomain(ApplicationSettings.APP_ID)
     app.aboutToQuit.connect(app_controller.shutdown)
     app.setStyle("Fusion")
+    from ui.theme.brand import brand_icon
+    app.setWindowIcon(brand_icon())
     QThreadPool.globalInstance().setMaxThreadCount(app_controller.worker_thread_limit())
 
     instance_lock = _acquire_single_instance(app, app_controller)
@@ -290,4 +292,29 @@ def run_app():
     window._health_timer.timeout.connect(lambda: startup_tasks.run(app_controller.health, apply_health))
     window._health_timer.start()
 
-    return app.exec()
+    result = app.exec()
+    dispose_top_level_windows(app)
+    return result
+
+
+def dispose_top_level_windows(app, worker_wait_ms=5000):
+    """Destroy every window while Python and Qt are both still running.
+
+    Windows left alive at interpreter exit are destroyed by PySide's atexit
+    cleanup, where native teardown order is unsafe: closing 2.5.2 on Ubuntu
+    Wayland ended in a segmentation fault inside destroyQCoreApplication after
+    a normal exit. Records are already committed at this point; this only keeps
+    closing the app from crashing.
+    """
+    from PySide6.QtCore import QCoreApplication, QEvent, QThreadPool
+    from shiboken6 import isValid
+
+    if not QThreadPool.globalInstance().waitForDone(worker_wait_ms):
+        logger.warning("Background work was still running when Pharma Khaato closed.")
+    app.processEvents()
+    for widget in list(app.topLevelWidgets()):
+        if isValid(widget):
+            widget.close()
+            widget.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+    app.processEvents()

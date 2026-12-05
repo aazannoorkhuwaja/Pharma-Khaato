@@ -64,7 +64,7 @@ def test_debt_aging_uses_shop_date(seeded_shop, admin_emp_id, monkeypatch):
     assert get_customer_debt_aging(ref)["31_60"] == 30.0
 
 
-def test_discount_approval_audit_uses_audit_log_time_format(seeded_shop, admin_emp_id):
+def test_discount_approval_audit_uses_audit_log_time_format(seeded_shop, cashier_emp_id):
     """Code review: approval rows were written as 2026-12-04T10:00:00+05:00 while
     the rest of the audit log uses 2026-12-04 10:00:00, so date filters on the
     log skipped that day's approvals."""
@@ -72,8 +72,8 @@ def test_discount_approval_audit_uses_audit_log_time_format(seeded_shop, admin_e
     from core.manager_auth_service import issue_discount_approval
     from core.pos_service import POSTransactionEngine
     from tests.test_financial_integrity import request
-    req = request(admin_emp_id, discount=5)
-    token, message = issue_discount_approval("admin", "secret123", admin_emp_id, 5, 15)
+    req = request(cashier_emp_id, discount=5)
+    token, message = issue_discount_approval("admin", "secret123", cashier_emp_id, 5, 15)
     assert token, message
     req.manager_approval_token = token
     assert POSTransactionEngine.process_checkout(req).success

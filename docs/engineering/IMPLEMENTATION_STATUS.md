@@ -41,12 +41,12 @@ Your installed 2.5.0 does not receive source edits automatically. It remains aff
 
 ## Evidence and procedures
 
-- [Installed 2.5.0 incident](docs/INCIDENT_2_5_0_BACKUP_AND_PRINTING.md)
-- [Financial storage and reconciliation](docs/FINANCIAL_STORAGE.md)
-- [Recovery authority](docs/RECOVERY_AUTHORITY.md)
-- [Owner recovery, update and support procedures](docs/COMMERCIAL_OPERATIONS.md)
-- [Dependency advisory review](docs/DEPENDENCY_SECURITY_REVIEW.md)
-- [Target-machine UI and hardware acceptance](docs/UI_HARDWARE_ACCEPTANCE.md)
+- [Installed 2.5.0 incident](INCIDENT_2_5_0_BACKUP_AND_PRINTING.md)
+- [Financial storage and reconciliation](../FINANCIAL_STORAGE.md)
+- [Recovery authority](../RECOVERY_AUTHORITY.md)
+- [Owner recovery, update and support procedures](../COMMERCIAL_OPERATIONS.md)
+- [Dependency advisory review](DEPENDENCY_SECURITY_REVIEW.md)
+- [Target-machine UI and hardware acceptance](../UI_HARDWARE_ACCEPTANCE.md)
 
 The entire commercial roadmap is **not yet complete**. No production-readiness claim is made from CI or local test counts alone.
 
