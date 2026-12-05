@@ -76,15 +76,20 @@ class LoginDialog(QDialog):
         self._signing_in = False
         self._shop_name = ""
 
+        from ui.theme.theme_manager import ThemeManager
+        scale = ThemeManager.get_font_scale() or 1.0
+        def px(size):
+            return round(size * scale)
         self.setStyleSheet(f"""
             QDialog {{ background-color: {ThemeTokens.SURFACE_BASE}; color: {ThemeTokens.TEXT_PRIMARY};
                        font-family: {ThemeTokens.FONT_FAMILY}; }}
+            QDialog QLabel, QDialog QLineEdit, QDialog QPushButton {{ font-size: {px(ThemeTokens.FONT_SIZE_BODY)}px; }}
             QFrame#signInPanel {{ background-color: {PANEL_BG}; }}
             QFrame#signInPanel QLabel {{ color: {PANEL_TEXT}; background: transparent; }}
             QLabel#panelMuted {{ color: {PANEL_MUTED}; }}
-            QLabel#panelShop {{ font-size: {int(ThemeTokens.FONT_SIZE_H2 * 1.6)}px; font-weight: 700; }}
-            QLabel#panelBrand {{ font-size: {ThemeTokens.FONT_SIZE_H2}px; font-weight: 700; }}
-            QLabel#signInTitle {{ font-size: {int(ThemeTokens.FONT_SIZE_H2 * 1.6)}px; font-weight: 700; }}
+            QLabel#panelShop {{ font-size: {px(ThemeTokens.FONT_SIZE_H2 * 1.6)}px; font-weight: 700; }}
+            QLabel#panelBrand {{ font-size: {px(ThemeTokens.FONT_SIZE_H2)}px; font-weight: 700; }}
+            QLabel#signInTitle {{ font-size: {px(ThemeTokens.FONT_SIZE_H2 * 1.6)}px; font-weight: 700; }}
             QLabel#fieldLabel {{ font-weight: 600; color: {ThemeTokens.TEXT_PRIMARY}; }}
             QLineEdit {{ background-color: {ThemeTokens.SURFACE_BASE}; color: {ThemeTokens.TEXT_PRIMARY};
                         border: 1px solid {ThemeTokens.BORDER_STRONG}; border-radius: {ThemeTokens.RADIUS_SM}px;

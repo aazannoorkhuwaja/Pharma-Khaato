@@ -145,3 +145,22 @@ def test_setting_up_another_pharmacy_asks_first_and_cancel_starts_nothing(qapp, 
         assert started[-1][-1] == "--practice"
     finally:
         _close(dialog, qapp)
+
+
+def test_sign_in_text_grows_with_text_size(qapp, seeded_shop, styled):
+    from ui.screens.login_screen import LoginDialog
+
+    def sizes():
+        dialog = LoginDialog()
+        try:
+            dialog.show()
+            qapp.processEvents()
+            return dialog.lbl_title.fontInfo().pixelSize(), dialog.txt_username.fontInfo().pixelSize()
+        finally:
+            _close(dialog, qapp)
+
+    styled.set_font_scale(1, save=False)
+    title, field = sizes()
+    styled.set_font_scale(1.25, save=False)
+    big_title, big_field = sizes()
+    assert big_title >= title * 1.2 and big_field >= field * 1.2
