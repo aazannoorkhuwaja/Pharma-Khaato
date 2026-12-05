@@ -294,6 +294,10 @@ class POSModel:
         from core.receipt_service import receipt_for_sale
         return receipt_for_sale(purchase_id)
 
+    def whatsapp_receipt(self, purchase_id, phone=None):
+        from core.whatsapp_link import receipt_link
+        return receipt_link(purchase_id, phone)
+
     def reprint_receipt(self, purchase_id):
         from core.receipt_service import reprint_sale_receipt
         return reprint_sale_receipt(purchase_id)

@@ -162,3 +162,17 @@ def test_screen_keeps_message_without_alternatives(sale_screen):
     screen.perform_live_search()
     assert screen.lbl_search_feedback.text().startswith("Medicine not found")
     assert not screen.search_table.isVisible()
+
+
+def test_screen_falls_back_when_alternatives_unavailable(sale_screen, monkeypatch):
+    """A counter connected to the main shop computer may not offer the lookup yet."""
+    from ui.screens import pos_screen
+
+    def refuse(_term):
+        raise PermissionError("This action is not available on this counter.")
+    monkeypatch.setattr(pos_screen._POS_CONTROLLER, "same_salt_alternatives", refuse)
+    screen = sale_screen
+    screen.txt_search.setText("Panadol")
+    screen.perform_live_search()
+    assert screen.lbl_search_feedback.text().startswith("Medicine found, but no stock")
+    assert not screen.search_table.isVisible()

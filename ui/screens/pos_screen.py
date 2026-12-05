@@ -8,10 +8,10 @@ from decimal import Decimal, ROUND_HALF_UP
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, QLineEdit, QPushButton,
     QTableWidget, QTableWidgetItem, QHeaderView, QComboBox, QDoubleSpinBox,
-    QFrame, QDialog, QScrollArea, QCheckBox, QMessageBox, QSizePolicy, QBoxLayout,
+    QFrame, QDialog, QScrollArea, QCheckBox, QMessageBox, QSizePolicy, QBoxLayout, QInputDialog,
 )
-from PySide6.QtCore import Qt, QTimer, QEvent, QSize
-from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtCore import Qt, QTimer, QEvent, QSize, QUrl
+from PySide6.QtGui import QDesktopServices, QKeySequence, QShortcut
 
 from ui.widgets.payment_tile import PaymentTile
 from ui.widgets.reference_icons import icon
@@ -29,6 +29,7 @@ from ui.theme.theme_manager import ThemeManager
 from ui.theme.layout import LayoutMetrics
 from ui.app.state.session_state import SessionState
 from ui.app.async_tasks import AsyncTaskRunner
+from core.logger import get_logger
 from controllers.pos_controller import POSController
 from ui.ux_copy import PAYMENT_OPTIONS
 
@@ -486,6 +487,11 @@ class POSScreen(QWidget):
         self.btn_reprint = QPushButton("Reprint Last Receipt")
         self.btn_reprint.clicked.connect(self._reprint_last_sale)
         last_sale_layout.addWidget(self.btn_reprint)
+        self.btn_whatsapp = QPushButton("Send on WhatsApp")
+        self.btn_whatsapp.setToolTip("Opens WhatsApp with the receipt. Check it there, then press send.")
+        self.btn_whatsapp.setAccessibleName("Send last receipt on WhatsApp")
+        self.btn_whatsapp.clicked.connect(lambda: self._send_whatsapp_receipt())
+        last_sale_layout.addWidget(self.btn_whatsapp)
         self.last_sale_frame.hide()
         summary_layout.addWidget(self.last_sale_frame)
         summary_layout.addStretch()
@@ -793,7 +799,11 @@ class POSScreen(QWidget):
             def lookup():
                 # Same formula and strength in stock are offered for the
                 # cashier to choose; nothing is substituted automatically.
-                alternatives = _POS_CONTROLLER.same_salt_alternatives(term)
+                try:
+                    alternatives = _POS_CONTROLLER.same_salt_alternatives(term)
+                except Exception:  # e.g. a counter whose main computer lacks the lookup
+                    get_logger("PharmaKhaatoPOS").warning("Same-salt lookup unavailable", exc_info=True)
+                    alternatives = []
                 return alternatives, (None if alternatives else _POS_CONTROLLER.catalog_matches(term))
             def explain(payload):
                 if self.txt_search.text().strip() != term or self.session.pending_checkout:
@@ -1688,6 +1698,35 @@ class POSScreen(QWidget):
             self._set_checkout_notice(f"Sale #{purchase_id}: {message}", "success" if ok else "warning")
         self._tasks.run(lambda: _POS_CONTROLLER.reprint_receipt(purchase_id), complete,
                         lambda _details: complete((False, "Receipt could not be printed. The sale is already saved; retry printing.")))
+
+    def _send_whatsapp_receipt(self, phone=None):
+        """Open the shop's WhatsApp with the receipt; only on the cashier's click."""
+        purchase_id = self._last_sale_id
+        if not purchase_id:
+            return
+        self.btn_whatsapp.setEnabled(False)
+        self.btn_whatsapp.setText("Preparing…")
+        def done():
+            self.btn_whatsapp.setEnabled(True)
+            self.btn_whatsapp.setText("Send on WhatsApp")
+        def complete(link):
+            done()
+            if self._last_sale_id != purchase_id:
+                return
+            if link.get("url"):
+                QDesktopServices.openUrl(QUrl(link["url"]))
+                self._set_checkout_notice(f"Sale #{purchase_id}: {link['reason']}", "success", previous_sale=True)
+                return
+            prompt = "Customer's mobile number, e.g. 0300 1234567:"
+            if phone:
+                prompt = "That is not a mobile number. " + prompt
+            typed, ok = QInputDialog.getText(self, "Send on WhatsApp", prompt)
+            if ok and typed.strip():
+                self._send_whatsapp_receipt(typed.strip())
+        def failed(_details):
+            done()
+            self._set_checkout_notice(f"Sale #{purchase_id}: the WhatsApp message could not be prepared. Try again.", "warning", previous_sale=True)
+        self._tasks.run(lambda: _POS_CONTROLLER.whatsapp_receipt(purchase_id, phone), complete, failed)
 
     def _load_last_receipt_status(self, purchase_id):
         def complete(saved):
