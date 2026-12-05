@@ -132,6 +132,10 @@ class InventoryModel:
         from core.product_search_service import search_sellable_products
         return search_sellable_products(term)
 
+    def same_salt_alternatives(self, term: str, limit: int = 8):
+        from core.product_search_service import same_salt_alternatives
+        return same_salt_alternatives(term, limit)
+
     def product_by_barcode(self, barcode: str):
         from core.product_search_service import get_product_by_barcode
         return get_product_by_barcode(barcode)
@@ -289,6 +293,10 @@ class POSModel:
     def receipt_for_sale(self, purchase_id):
         from core.receipt_service import receipt_for_sale
         return receipt_for_sale(purchase_id)
+
+    def whatsapp_receipt(self, purchase_id, phone=None):
+        from core.whatsapp_link import receipt_link
+        return receipt_link(purchase_id, phone)
 
     def reprint_receipt(self, purchase_id):
         from core.receipt_service import reprint_sale_receipt

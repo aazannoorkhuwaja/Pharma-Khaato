@@ -27,6 +27,9 @@ class POSController:
     def search_products(self, term):
         return self.inventory.search_products(term.strip())
 
+    def same_salt_alternatives(self, term):
+        return self.inventory.same_salt_alternatives(term.strip())
+
     def catalog_matches(self, term):
         return self.pos.catalog_matches(term.strip())
 
@@ -64,6 +67,10 @@ class POSController:
 
     def receipt_for_sale(self, purchase_id):
         return self.pos.receipt_for_sale(purchase_id)
+
+    def whatsapp_receipt(self, purchase_id, phone=None):
+        """Link for the cashier to open; nothing is sent automatically."""
+        return self.pos.whatsapp_receipt(purchase_id, phone)
 
     def lookup_checkout_result(self, token, employee_id):
         return self.pos.lookup_checkout_result(token, employee_id=employee_id)
