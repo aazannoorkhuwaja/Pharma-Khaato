@@ -790,13 +790,26 @@ class POSScreen(QWidget):
         if not results:
             self.hide_search_table()
             self._set_search_feedback("Checking medicine list…")
-            def explain(matches):
-                if self.txt_search.text().strip() != term:
+            def lookup():
+                # Same formula and strength in stock are offered for the
+                # cashier to choose; nothing is substituted automatically.
+                alternatives = _POS_CONTROLLER.same_salt_alternatives(term)
+                return alternatives, (None if alternatives else _POS_CONTROLLER.catalog_matches(term))
+            def explain(payload):
+                if self.txt_search.text().strip() != term or self.session.pending_checkout:
+                    return
+                alternatives, matches = payload
+                if alternatives:
+                    self._set_search_feedback("No stock. Same salt and strength in stock: choose one to add it.", "warning")
+                    self.search_results_data = list(alternatives)
+                    self.search_catalog_model.update_data(alternatives)
+                    self.show_search_table()
+                    self.search_table.selectRow(0)
                     return
                 self._set_search_feedback(
                     "Medicine found, but no stock is available for sale. Check Stock & Products for stock, expiry or blocked batches."
                     if matches else "Medicine not found. Check the spelling or barcode, or ask the owner to add it in Stock & Products.", "warning")
-            self._tasks.run_latest("product-search", lambda: _POS_CONTROLLER.catalog_matches(term), explain,
+            self._tasks.run_latest("product-search", lookup, explain,
                                    lambda _e: self._set_search_feedback("Could not check the medicine list. Try again.", "danger"))
             return
         if add_single and len(results) == 1:

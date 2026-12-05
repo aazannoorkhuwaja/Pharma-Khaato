@@ -132,6 +132,10 @@ class InventoryModel:
         from core.product_search_service import search_sellable_products
         return search_sellable_products(term)
 
+    def same_salt_alternatives(self, term: str, limit: int = 8):
+        from core.product_search_service import same_salt_alternatives
+        return same_salt_alternatives(term, limit)
+
     def product_by_barcode(self, barcode: str):
         from core.product_search_service import get_product_by_barcode
         return get_product_by_barcode(barcode)

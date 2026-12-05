@@ -111,3 +111,70 @@ def search_sellable_products(term):
                     "ORDER BY p.product_name,b.expiry_date,b.id LIMIT %s",
                     (today,like,like,like,_MAX_RESULTS))
         return [_present(row) for row in _valid_rows(cur.fetchall())]
+
+
+_UNKNOWN_SALT = {"", "n/a", "na", "-", "none"}
+_SOURCE_LIMIT = 20
+
+
+def _salt_key(formula, strength):
+    """Formula and strength compared without case or spacing; unknown matches nothing."""
+    formula = " ".join(str(formula or "").lower().split())
+    strength = "".join(str(strength or "").lower().split())
+    if formula in _UNKNOWN_SALT or strength in _UNKNOWN_SALT:
+        return None
+    return formula, strength
+
+
+def same_salt_alternatives(term, limit=8):
+    """In-stock medicines with the asked medicine's formula and strength.
+
+    Only medicines matching ``term`` that have no sellable stock are looked up.
+    Each alternative is offered once, from its earliest-expiry sellable batch,
+    in the same shape as ``search_sellable_products``. Nothing is written.
+    """
+    raw = str(term or "").strip()
+    if not raw:
+        return []
+    limit = max(1, min(int(limit or 8), _MAX_RESULTS))
+    today = business_date().isoformat()
+    safe = raw.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    like = f"%{safe}%"
+    with get_db() as (_conn, cur):
+        cur.execute(
+            "SELECT p.id,p.formula,p.strength FROM Products p WHERE p.is_active=1 AND ("
+            " p.barcode=%s OR p.sku=%s OR p.alternate_barcode=%s"
+            " OR p.id IN (SELECT product_id FROM Product_Code WHERE code=%s)"
+            " OR p.product_name LIKE %s ESCAPE '\\' OR p.formula LIKE %s ESCAPE '\\'"
+            " OR p.generic_name LIKE %s ESCAPE '\\') "
+            "AND NOT EXISTS (SELECT 1 FROM Batch b WHERE b.product_id=p.id AND b.quantity>0 "
+            " AND b.expiry_date>=%s AND b.stock_status='SELLABLE') "
+            "ORDER BY p.product_name LIMIT %s",
+            (raw, raw, raw, raw, like, like, like, today, _SOURCE_LIMIT))
+        sources = cur.fetchall()
+        source_ids = {row[0] for row in sources}
+        keys = {key for key in (_salt_key(row[1], row[2]) for row in sources) if key}
+        if not keys:
+            return []
+        # Prefilter in SQL on the formula without spaces; the exact comparison
+        # (whitespace collapsed, strength without spaces) is done below.
+        squashed = sorted({formula.replace(" ", "") for formula, _strength in keys})
+        marks = ",".join(["%s"] * len(squashed))
+        cur.execute(
+            "SELECT " + _COLUMNS + ",p.formula FROM " + _FROM +
+            "WHERE p.is_active=1 AND REPLACE(REPLACE(REPLACE(LOWER(p.formula),' ',''),char(9),''),char(10),'') IN (" + marks + ") "
+            "ORDER BY p.product_name,p.id,b.expiry_date,b.id LIMIT %s",
+            (today, *squashed, _MAX_RESULTS * 5))
+        rows = cur.fetchall()
+    alternatives, seen = [], set()
+    for row in _valid_rows(rows):
+        product_id = row[0]
+        if product_id in source_ids or product_id in seen:
+            continue
+        if _salt_key(row[16], row[14]) not in keys:
+            continue
+        seen.add(product_id)
+        alternatives.append(_present(row[:16]))
+        if len(alternatives) >= limit:
+            break
+    return alternatives
