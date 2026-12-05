@@ -6,8 +6,9 @@ from decimal import Decimal, InvalidOperation
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QLabel, QPushButton,
     QTableWidget, QTableWidgetItem, QHeaderView, QDateEdit, QFileDialog,
-    QMessageBox, QTabWidget,
+    QMessageBox, QTabWidget, QScrollArea, QFrame,
 )
+from PySide6.QtCore import Qt
 
 from ui.theme.tokens import ThemeTokens
 from ui.widgets.card import Card
@@ -33,7 +34,21 @@ class ReportsScreen(QWidget):
         self._loading_tabs: set[int] = set()
         self._tab_rows: dict[int, list] = {}
 
-        layout = QVBoxLayout(self)
+        # On 768-pixel screens the overview, charts and report tables need more
+        # height than the window has; the page scrolls instead of crushing the cards.
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        self.page_scroll = QScrollArea()
+        self.page_scroll.setObjectName("referenceWorkArea")
+        self.page_scroll.setWidgetResizable(True)
+        self.page_scroll.setFrameShape(QFrame.NoFrame)
+        self.page_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        page = QWidget()
+        page.setObjectName("referenceWorkBody")
+        self.page_scroll.setWidget(page)
+        outer.addWidget(self.page_scroll)
+
+        layout = QVBoxLayout(page)
         layout.setContentsMargins(16, 16, 16, 16)
         layout.setSpacing(14)
 
@@ -66,7 +81,7 @@ class ReportsScreen(QWidget):
             ("Shift & Cash", "cash_session"),
             ("System & Backup", "settings"),
         )):
-            button = QPushButton(label)
+            button = QPushButton(label.replace("&", "&&"))  # "&" is text, not a shortcut marker
             button.setAccessibleName(label)
             button.setToolTip(f"Open {label}")
             button.clicked.connect(
@@ -159,6 +174,7 @@ class ReportsScreen(QWidget):
         self._build_profit_tab()
 
         self.tabs.currentChanged.connect(self._load_current_tab)
+        self.tabs.setMinimumHeight(340)
         layout.addWidget(self.tabs, 1)
 
         # These methods only schedule work; the screen can paint immediately.
@@ -210,6 +226,7 @@ class ReportsScreen(QWidget):
         polish_table(self.tbl_profit)
         self.tbl_profit.verticalHeader().setVisible(False)
         self.tbl_profit.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.tbl_profit.setMinimumHeight(180)
         profit_layout.addWidget(self.tbl_profit, 1)
 
         self._profit_report = None
@@ -302,7 +319,8 @@ class ReportsScreen(QWidget):
 
     def resizeEvent(self, event):
         width = event.size().width()
-        columns = 4 if width >= 1000 else (2 if width >= 720 else 1)
+        # Nine cards sit in a 3 x 3 grid on laptop and desktop widths.
+        columns = 3 if width >= 720 else (2 if width >= 480 else 1)
         self.chart_panel.setVisible(width >= 900 and event.size().height() >= 650)
         self._reflow_kpis(columns)
         super().resizeEvent(event)
