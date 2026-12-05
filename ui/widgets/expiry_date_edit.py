@@ -2,13 +2,15 @@
 from PySide6.QtCore import QDate
 from PySide6.QtWidgets import QCalendarWidget, QDateEdit
 
+from controllers.shop_clock import shop_today
+
 
 class _ExpiryCalendar(QCalendarWidget):
     def showEvent(self, event):
         super().showEvent(event)
         if self.selectedDate() == QDate(1900, 1, 1):
-            today = QDate.currentDate()
-            self.setCurrentPage(today.year(), today.month())
+            today = shop_today()
+            self.setCurrentPage(today.year, today.month)
 
 
 class PrintedExpiryEdit(QDateEdit):

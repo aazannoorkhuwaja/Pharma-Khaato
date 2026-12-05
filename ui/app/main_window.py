@@ -1,7 +1,6 @@
 """Pharma-Khaato responsive desktop application shell."""
 
 import os
-from datetime import datetime
 
 from PySide6.QtWidgets import (
     QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QPushButton,
@@ -20,6 +19,7 @@ from ui.theme.layout import LayoutMetrics
 from ui.app.state.session_state import SessionState
 from ui.ux_copy import NAV_ITEMS, NAV_BY_KEY, role_label
 from controllers.cash_session_controller import CashSessionController
+from controllers.shop_clock import shop_now, clock_zone_warning
 
 _CASH_CONTROLLER = CashSessionController()
 
@@ -38,7 +38,9 @@ class MainWindow(QMainWindow):
                 "Access Denied: Unauthenticated attempt to instantiate MainWindow without an active login session."
             )
 
-        self.setWindowTitle(f"{ApplicationSettings.DISPLAY_NAME} — Pharmacy POS")
+        import os
+        mode = "Practice shop" if os.getenv("PHARMA_KHAATO_PRACTICE") == "1" else "Pharmacy POS"
+        self.setWindowTitle(f"{ApplicationSettings.DISPLAY_NAME} — {mode}")
         self.resize(1366, 768)
         self.setMinimumSize(LayoutMetrics.SHELL_MIN_WIDTH, LayoutMetrics.SHELL_MIN_HEIGHT)
         self.current_user = SessionState.get_instance().current_user
@@ -166,7 +168,6 @@ class MainWindow(QMainWindow):
         # directly to on_logout(confirm_fn=None), otherwise that bool is bound
         # to confirm_fn and later called as a function.
         self.btn_logout.clicked.connect(lambda _checked=False: self.on_logout())
-        sidebar_layout.addWidget(self.btn_logout)
 
         # Secondary utilities remain available without crowding navigation.
         self.utility_menu = QMenu(self)
@@ -180,7 +181,16 @@ class MainWindow(QMainWindow):
         self.btn_tools = QPushButton("Shop Tools")
         self.btn_tools.setObjectName("sidebarUtilityButton")
         self.btn_tools.setMenu(self.utility_menu)
-        sidebar_layout.insertWidget(sidebar_layout.count() - 1, self.btn_tools)
+        # Tools and Sign Out stay pinned below the scrolling navigation, so a
+        # short window (a 1080p laptop at 150% shows 1280x720) never hides them.
+        self.sidebar_footer = QWidget()
+        self.sidebar_footer.setObjectName("sidebarFooter")
+        footer_layout = QVBoxLayout(self.sidebar_footer)
+        footer_layout.setContentsMargins(12, 6, 12, 12)
+        footer_layout.setSpacing(8)
+        footer_layout.addWidget(self.btn_tools)
+        footer_layout.addWidget(self.btn_logout)
+        sidebar_outer.addWidget(self.sidebar_footer)
 
         # Persistent task header. The existing lazy screen router remains intact.
         self.router = AppRouter()
@@ -236,7 +246,12 @@ class MainWindow(QMainWindow):
 
     def resizeEvent(self, event):
         self._apply_sidebar_density(event.size().width())
+        self._fit_sidebar_height()
         super().resizeEvent(event)
+
+    def _fit_sidebar_height(self):
+        # The decorative mark is the first thing to give up on short windows.
+        self.pharmacy_mark.setVisible(self._sidebar_mode == "full" and self.height() >= LayoutMetrics.SIDEBAR_MARK_MIN_HEIGHT)
 
     def _apply_sidebar_density(self, width: int, force: bool = False):
         scale = ThemeManager.get_font_scale()
@@ -255,7 +270,7 @@ class MainWindow(QMainWindow):
             self.nav_buttons[key].setText(_qt_button_text(label))
         self.brand_label.setText("" if mode == "mini" else "Pharma-Khaato")
         self.brand_label.setVisible(mode != "mini")
-        self.pharmacy_mark.setVisible(mode == "full")
+        self._fit_sidebar_height()
         self.btn_tools.setText("Tools" if mode == "mini" else "Shop Tools")
         self.sub_brand.setVisible(mode == "full")
         self.lbl_clock.setVisible(False)
@@ -284,7 +299,7 @@ class MainWindow(QMainWindow):
         self.update_clock()
 
     def update_clock(self):
-        now = datetime.now()
+        now = shop_now()
         self.lbl_header_clock.setText(now.strftime("%d %b %Y  •  %I:%M %p"))
         self.lbl_header_clock.setVisible(
             self.width() >= LayoutMetrics.SIDEBAR_FULL_AT
@@ -320,10 +335,11 @@ class MainWindow(QMainWindow):
             )
 
     def get_allowed_screens(self):
-        base = ["pos", "customers", "khatoo", "cash_session"]
+        """Screens the signed-in role may open. Without a signed-in user, none."""
         if not self.current_user or not isinstance(self.current_user, dict):
-            return base + ["inventory", "reports", "returns", "settings"]
-        role = str(self.current_user.get("occupation", "Admin")).lower()
+            return []
+        base = ["pos", "customers", "khatoo", "cash_session"]
+        role = str(self.current_user.get("occupation") or "").lower()
         if "admin" in role or "manager" in role:
             return base + ["inventory", "reports", "returns", "settings"]
         if "pharm" in role:
@@ -395,7 +411,7 @@ class MainWindow(QMainWindow):
         self.current_user = user_dict
         uname = user_dict.get("username", "Cashier") if isinstance(user_dict, dict) else str(user_dict)
         role = role_label(user_dict.get("occupation", "Staff")) if isinstance(user_dict, dict) else "Staff"
-        emp_id = user_dict.get("id", 1) if isinstance(user_dict, dict) else 1
+        emp_id = user_dict.get("id") if isinstance(user_dict, dict) else None
         self.user_badge.setText(f"{uname}\n{role}")
         self.lbl_workspace_user.setText(f"{role}: {uname}")
         self.lbl_shift_status.setText("Checking Shift")
@@ -414,7 +430,10 @@ class MainWindow(QMainWindow):
             button.hide()
         if "pos" in allowed:
             self.on_nav_clicked("pos")
-        self.status_bar.showMessage(f"Signed in: {uname} • Ready")
+        zone_warning = clock_zone_warning()
+        self.lbl_header_clock.setToolTip("Shop time" + (f"\n{zone_warning}" if zone_warning else ""))
+        self.status_bar.showMessage(f"Signed in: {uname} • " + (
+            "This PC's time zone differs from shop time; dates follow shop time" if zone_warning else "Ready"))
 
     def on_logout(self, confirm_fn=None):
         uname = self.current_user.get("username", "") if isinstance(self.current_user, dict) else ""

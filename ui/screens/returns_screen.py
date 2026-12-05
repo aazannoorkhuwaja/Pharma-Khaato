@@ -6,7 +6,7 @@ import json
 import os
 import tempfile
 import uuid
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
@@ -18,7 +18,6 @@ from PySide6.QtWidgets import (
 from controllers.return_controller import ReturnController
 from ui.app.async_tasks import AsyncTaskRunner
 from ui.app.state.session_state import SessionState
-from ui.theme.tokens import ThemeTokens
 from ui.widgets.card import Card
 from ui.widgets.screen_header import ScreenHeader
 from ui.widgets.table_polish import polish_table
@@ -65,6 +64,9 @@ class ReturnsScreen(QWidget):
         self.btn_find.clicked.connect(self.find_sale)
         lookup_row.addWidget(self.txt_sale_id, 1)
         lookup_row.addWidget(self.btn_find)
+        last_sale = QPushButton("Find my last sale")
+        last_sale.clicked.connect(self.find_last_sale)
+        lookup_row.addWidget(last_sale)
         lookup_layout.addLayout(lookup_row)
 
         self.lbl_sale_summary = QLabel("Enter a sale number to begin.")
@@ -143,10 +145,11 @@ class ReturnsScreen(QWidget):
         buttons.addStretch()
         buttons.addWidget(self.btn_clear)
         buttons.addWidget(self.btn_process)
-        action_layout.addLayout(buttons)
         # Below 900x600 the return form otherwise compresses two fields,
         # explanatory copy and refund actions into overlapping rows. Scroll
         # only this panel; preserve the sale lookup and item table above.
+        # Clear and Process Return stay below the scrolling part: on 768 px
+        # screens they were cut off at the bottom of it.
         self.action_scroll = QScrollArea()
         self.action_scroll.setObjectName("returnActionScroll")
         self.action_scroll.setWidgetResizable(True)
@@ -154,7 +157,14 @@ class ReturnsScreen(QWidget):
         self.action_scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         self.action_scroll.setMinimumHeight(160)
         self.action_scroll.setWidget(action_card)
-        self.return_body.addWidget(self.action_scroll, 3)
+        self.action_panel = QWidget()
+        self.action_panel.setObjectName("returnActionPanel")
+        panel_layout = QVBoxLayout(self.action_panel)
+        panel_layout.setContentsMargins(0, 0, 0, 0)
+        panel_layout.setSpacing(8)
+        panel_layout.addWidget(self.action_scroll, 1)
+        panel_layout.addLayout(buttons)
+        self.return_body.addWidget(self.action_panel, 3)
         self._load_pending_return()
 
     def _update_header_density(self):
@@ -212,6 +222,14 @@ class ReturnsScreen(QWidget):
         self.btn_find.setText("Find Sale")
         self.lbl_sale_summary.setText("Press Find Sale to load this receipt.")
         self._update_refund_preview()
+
+    def find_last_sale(self):
+        sale = getattr(SessionState.get_instance(), "last_completed_sale", None)
+        if sale:
+            self.txt_sale_id.setText(str(sale))
+            self.find_sale()
+        else:
+            self.lbl_sale_summary.setText("No sale completed in this sign-in. Enter the receipt number.")
 
     def find_sale(self):
         if self._processing or self._pending_return:
@@ -301,12 +319,12 @@ class ReturnsScreen(QWidget):
             return Decimal("0")
         lines = self.current_sale["lines"]
         base = sum(Decimal(str(line["line_base"])) for line in lines)
-        selected_base = sum(Decimal(str(line["unit_price"])) * selected.get(line["batch_id"], 0) for line in lines)
+        selected_base = sum(Decimal(str(line["line_base"])) * selected.get(line["batch_id"], 0) / line["sold_qty"] for line in lines)
         remaining = sum(line["remaining_returnable"] - selected.get(line["batch_id"], 0) for line in lines)
-        refundable = Decimal(str(self.current_sale["gross_total"])) - Decimal(str(self.current_sale["already_refunded"]))
-        if remaining == 0:
-            return refundable
-        return min(refundable, (Decimal(str(self.current_sale["gross_total"])) * selected_base / base).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)) if base else Decimal("0")
+        returned_base = sum((Decimal(str(line["line_base"])) * line.get("already_returned", 0) / line["sold_qty"]
+                             for line in lines), Decimal("0"))
+        return ReturnController.quote_refund(self.current_sale["gross_total"], base, returned_base, selected_base,
+                            self.current_sale["already_refunded"], remaining == 0)
 
     def _update_refund_preview(self, *_):
         selected = {batch: widget.value() for batch, widget in self._qty_widgets.items()}

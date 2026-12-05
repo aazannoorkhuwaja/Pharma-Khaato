@@ -11,6 +11,8 @@ import hashlib
 import secrets
 import sqlite3
 import time
+
+from core.business_time import business_timestamp
 from decimal import Decimal, ROUND_HALF_UP
 
 from core.auth_service import login_user
@@ -90,12 +92,12 @@ def validate_discount_approval(cur, token, operator_id, discount_amount, subtota
             return False, "Manager approval expired or was already used. Ask for approval again."
         if (int(row[0]), int(row[2]), int(row[3])) != (int(operator_id), _minor(subtotal), _minor(discount_amount)):
             return False, "The cart changed. Ask for manager approval again."
-        cur.execute("SELECT occupation FROM Employee WHERE Employee_id=%s", (row[1],))
+        cur.execute("SELECT occupation FROM Employee WHERE Employee_id=%s AND is_active=1", (row[1],))
         manager = cur.fetchone()
         if not manager or str(manager[0]).lower() not in {"admin", "administrator", "manager"}:
             return False, "The approving account is no longer a manager."
         cur.execute("UPDATE Manager_Approval SET used_at=%s WHERE token_hash=%s AND used_at IS NULL", (time.time(), digest))
-        cur.execute("INSERT INTO Audit_Log(timestamp,user_id,action,details) VALUES(datetime('now','localtime'),%s,'DISCOUNT_APPROVAL_USED',%s)", (str(row[1]), f"Approved cashier {int(operator_id)} discount {_minor(discount_amount)} minor units."))
+        cur.execute("INSERT INTO Audit_Log(timestamp,user_id,action,details) VALUES(%s,%s,'DISCOUNT_APPROVAL_USED',%s)", (business_timestamp(),str(row[1]), f"Approved cashier {int(operator_id)} discount {_minor(discount_amount)} minor units."))
         return True, "Manager approval accepted."
     except (ValueError, ArithmeticError, sqlite3.Error):
         return False, "Manager approval could not be verified."

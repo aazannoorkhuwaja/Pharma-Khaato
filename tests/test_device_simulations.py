@@ -9,7 +9,7 @@ import uuid
 from PySide6.QtCore import Qt
 from PySide6.QtTest import QTest
 
-from tests.test_recording_review import owner, settle  # noqa: F401
+from tests.test_recording_review import settle
 
 
 def test_keyboard_wedge_scans_are_queued_without_losing_items(owner, qtbot):

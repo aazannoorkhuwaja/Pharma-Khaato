@@ -1,9 +1,11 @@
 """Durable account repayments, printed statements and auditable corrections."""
-from core.business_time import business_now
+from datetime import datetime
+from core.business_time import business_now, business_timestamp, business_timezone
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP
 import re
 import uuid
 
+from core.cash_session_service import counter_cash_session, require_drawer_cash
 from core.db_engine import get_db
 from core.customer_service import resolve_customer_ref
 from core.logger import get_logger
@@ -29,11 +31,10 @@ def _token(value):
 
 
 def _cash_session(cur,employee_id,terminal_id=None):
-    cur.execute("SELECT id FROM Cash_Register_Session WHERE employee_id=%s AND status='OPEN' AND terminal_id=%s ORDER BY id DESC LIMIT 1",(employee_id,terminal_id or 'local'))
-    row=cur.fetchone()
-    if not row:
-        raise ValueError('Start a cash shift before accepting or reversing a cash payment.')
-    return int(row[0])
+    session_id=counter_cash_session(cur,employee_id,terminal_id)
+    if session_id is None:
+        raise ValueError('Open a cash shift on this counter before accepting or reversing a cash payment.')
+    return session_id
 
 
 def _audit(cur,employee_id,action,details,now):
@@ -83,7 +84,7 @@ def record_customer_payment(customer_ref,amount,employee_id,payment_method='Cash
             if not ledgers:
                 raise ValueError('This customer has no unpaid balance.')
             session_id=_cash_session(cur,employee_id,terminal_id) if method=='Cash' else None
-            now=business_now().strftime('%Y-%m-%d %H:%M:%S')
+            now=business_timestamp()
             cur.execute('INSERT INTO Credit_Payment_Operation(operation_id,customer_id,employee_id,amount,payment_method,note,ledger_id,created_at) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)',
                         (operation_id,ref,employee_id,float(amount_dec),method,note,ledger_id,now))
             remaining=amount_dec;ids=[]
@@ -96,7 +97,7 @@ def record_customer_payment(customer_ref,amount,employee_id,payment_method='Cash
                 cur.execute('INSERT INTO Credit_Payment(khatoo_id,customer_id,employee_id,session_id,amount,payment_method,paid_at,note,operation_id) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s)',
                             (khatoo_id,ref,employee_id,session_id,float(applied),method,now,note,operation_id))
                 ids.append(int(cur.lastrowid));remaining-=applied
-            cur.execute('SELECT COALESCE(SUM(amount_due),0) FROM Customer_Khatoo WHERE customer_id=%s',(ref,))
+            cur.execute('SELECT COALESCE((SUM(amount_due_minor)/100.0),0) FROM Customer_Khatoo WHERE customer_id=%s',(ref,))
             balance=_money(cur.fetchone()[0])
             cur.execute('UPDATE Credit_Payment_Operation SET balance_after=%s WHERE operation_id=%s',(float(balance),operation_id))
             _audit(cur,employee_id,'CUSTOMER_CREDIT_PAYMENT',f'Payment {operation_id}; {method}; Rs.{amount_dec:.2f}; {len(ids)} bill(s).',now)
@@ -105,7 +106,7 @@ def record_customer_payment(customer_ref,amount,employee_id,payment_method='Cash
         return False,str(exc),{'outcome':'not_recorded'}
     except Exception:
         logger.exception('Credit payment failed')
-        return False,'The payment could not be confirmed. Retry using the same payment form.',None
+        return False,'The payment could not be confirmed. Retry using the same payment form.',{'outcome':'unknown'}
 
 
 def record_credit_payment(ledger_id,amount,employee_id,payment_method='Cash',note='',*,operation_id=None,terminal_id=None):
@@ -127,7 +128,7 @@ def record_credit_payment(ledger_id,amount,employee_id,payment_method='Cash',not
 
 
 def reverse_credit_payment(payment_id,employee_id,reason,*,operation_id=None,terminal_id=None):
-    """Owner/manager correction, with immutable original payment and audit trail."""
+    """Owner correction, with immutable original payment and audit trail."""
     try:
         payment_id=int(payment_id);employee_id=int(employee_id);operation_id=_token(operation_id)
         reason=str(reason or '').strip()
@@ -137,7 +138,7 @@ def reverse_credit_payment(payment_id,employee_id,reason,*,operation_id=None,ter
         return False,str(exc),None
     allowed,message=require_permission(employee_id,'credit.reverse')
     if not allowed:
-        return False,'An owner or manager must sign in to reverse a payment.',None
+        return False,'An owner must sign in to reverse a payment.',None
     try:
         with get_db(immediate=True) as (_conn,cur):
             cur.execute('SELECT id,payment_id,employee_id,reason FROM Credit_Payment_Reversal WHERE operation_id=%s',(operation_id,))
@@ -155,19 +156,20 @@ def reverse_credit_payment(payment_id,employee_id,reason,*,operation_id=None,ter
             cur.execute('SELECT id FROM Credit_Payment_Reversal WHERE payment_id=%s',(payment_id,))
             if cur.fetchone():
                 raise ValueError('This payment has already been reversed.')
-            cur.execute('SELECT COALESCE(SUM(amount),0) FROM Refund_Transaction WHERE source_credit_payment_id=%s',(payment_id,))
+            cur.execute('SELECT COALESCE((SUM(amount_minor)/100.0),0) FROM Refund_Transaction WHERE source_credit_payment_id=%s',(payment_id,))
             if _money(cur.fetchone()[0])>0:
                 raise ValueError('This payment has already funded a return refund. Use the return history to reconcile it.')
             if _money(paid)<amount:
                 raise ValueError('The paid balance no longer supports reversing this payment. Review the account history.')
             session_id=_cash_session(cur,employee_id,terminal_id) if method=='Cash' else None
-            now=business_now().strftime('%Y-%m-%d %H:%M:%S')
+            now=business_timestamp()
             cur.execute('INSERT INTO Credit_Payment_Reversal(payment_id,operation_id,employee_id,session_id,amount,payment_method,created_at,reason) VALUES (%s,%s,%s,%s,%s,%s,%s,%s)',
                         (payment_id,operation_id,employee_id,session_id,float(amount),method,now,reason))
             reversal_id=int(cur.lastrowid)
             cur.execute('UPDATE Customer_Khatoo SET amount_paid=%s,amount_due=%s WHERE id=%s',
                         (float(_money(paid)-amount),float(_money(due)+amount),khatoo_id))
             if method=='Cash':
+                require_drawer_cash(cur,session_id,amount)
                 cur.execute("INSERT INTO Cash_Movement(session_id,employee_id,movement_type,amount,reason,created_at) VALUES (%s,%s,'CASH_OUT',%s,%s,%s)",
                             (session_id,employee_id,float(amount),f'Credit payment correction #{reversal_id}: {reason}',now))
             _audit(cur,employee_id,'CUSTOMER_CREDIT_PAYMENT_REVERSED',f'Payment #{payment_id}; correction #{reversal_id}; Rs.{amount:.2f}; {reason}',now)
@@ -176,7 +178,7 @@ def reverse_credit_payment(payment_id,employee_id,reason,*,operation_id=None,ter
         return False,str(exc),None
     except Exception:
         logger.exception('Credit payment reversal failed')
-        return False,'The correction could not be confirmed. Retry with the same correction reference.',None
+        return False,'The correction could not be confirmed. Retry with the same correction reference.',{'outcome':'unknown'}
 
 
 def recent_credit_payments(limit=100,customer_ref=None,offset=0):
@@ -185,7 +187,8 @@ def recent_credit_payments(limit=100,customer_ref=None,offset=0):
         where='WHERE cp.customer_id=%s';params.append(resolve_customer_ref(customer_ref))
     with get_db() as (_conn,cur):
         cur.execute('SELECT cp.id,cp.khatoo_id,cp.amount,cp.payment_method,cp.paid_at,e.username,cp.note, '
-                    'c.display_name,cp.operation_id,COALESCE(rv.id,0),cp.customer_id FROM Credit_Payment cp '
+                    'c.display_name,cp.operation_id,COALESCE(rv.id,0),cp.customer_id, '
+                    '(SELECT COALESCE(SUM(k.amount_due_minor),0) FROM Customer_Khatoo k WHERE k.customer_id=cp.customer_id) FROM Credit_Payment cp '
                     'JOIN Employee e ON e.Employee_id=cp.employee_id JOIN Customers c ON c.id_card_number=cp.customer_id '
                     'LEFT JOIN Credit_Payment_Reversal rv ON rv.payment_id=cp.id '
                     f'{where} ORDER BY cp.id DESC LIMIT %s OFFSET %s',(*params,max(1,min(int(limit),500)),max(0,int(offset))))
@@ -224,12 +227,24 @@ def customer_statement_text(customer_ref):
         entries=list(cur.fetchall())
         cur.execute("SELECT paid_at,'Payment: ' || payment_method,-amount FROM Credit_Payment WHERE customer_id=%s",(ref,));entries+=cur.fetchall()
         cur.execute("SELECT rv.created_at,'Payment correction',rv.amount FROM Credit_Payment_Reversal rv JOIN Credit_Payment cp ON cp.id=rv.payment_id WHERE cp.customer_id=%s",(ref,));entries+=cur.fetchall()
-        cur.execute("SELECT cr.return_date || ' ' || cr.return_time,'Return: credit reduced', -(cr.refund_amount-COALESCE((SELECT SUM(rt.amount) FROM Refund_Transaction rt WHERE rt.return_id=cr.id),0)) "
+        cur.execute("SELECT cr.return_date || ' ' || cr.return_time,'Return: credit reduced', -(cr.refund_amount-COALESCE((SELECT (SUM(rt.amount_minor)/100.0) FROM Refund_Transaction rt WHERE rt.return_id=cr.id),0)) "
                     "FROM Customer_Returns cr JOIN Purchase p ON p.id=cr.purchase_id WHERE cr.customer_id=%s AND p.payment_method='Khatoo Credit'",(ref,));entries+=cur.fetchall()
-        cur.execute('SELECT COALESCE(SUM(amount_due),0) FROM Customer_Khatoo WHERE customer_id=%s',(ref,));due=_money(cur.fetchone()[0])
+        cur.execute('SELECT COALESCE((SUM(amount_due_minor)/100.0),0) FROM Customer_Khatoo WHERE customer_id=%s',(ref,));due=_money(cur.fetchone()[0])
     lines=['CUSTOMER ACCOUNT STATEMENT',f'Customer: {name}',f'Area: {area or "—"}',f'Printed: {business_now():%Y-%m-%d %H:%M}', '-'*42]
     running=Decimal('0')
-    for when,label,amount in sorted(entries,key=lambda entry:entry[0]):
+    zone = business_timezone()
+    def local_time(entry):
+        try:
+            stamp = datetime.fromisoformat(str(entry[0]).strip())
+        except ValueError:
+            return datetime.min
+        return stamp.astimezone(zone).replace(tzinfo=None) if stamp.tzinfo else stamp
+
+    for entry in sorted(entries, key=local_time):
+        when, label, amount = entry
+        stamp = local_time(entry)
+        if stamp != datetime.min:
+            when = stamp.strftime("%Y-%m-%d %H:%M:%S")
         running+=_money(amount)
         lines.extend([f'{when} {label}',f'  Rs. {_money(amount):+.2f}   Balance: Rs. {running:.2f}'])
     lines+=['-'*42,f'CURRENT AMOUNT DUE: Rs. {due:.2f}']

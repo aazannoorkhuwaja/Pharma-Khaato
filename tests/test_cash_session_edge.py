@@ -40,6 +40,20 @@ class TestMovements:
         _opening, _sales, expected = css.calculate_expected_cash(sid)
         assert abs(expected - (500 - 120 + 30.5)) < 0.001
 
+    def test_cash_out_cannot_exceed_drawer(self, seeded_shop, admin_emp_id):
+        # Field test: Rs.10,000 cash-out from a ~Rs.125 drawer left expected cash at -9,874.94.
+        from core import cash_session_service as css
+        ok, sid = css.open_session(admin_emp_id, 125)
+        assert ok
+        ok_big, msg = css.record_cash_movement(sid, admin_emp_id, "CASH_OUT", 10000, "too much")
+        assert not ok_big and "125.00" in msg
+        assert not css.record_cash_movement(sid, admin_emp_id, "REFUND", 125.01, "too much")[0]
+        assert css.record_cash_movement(sid, admin_emp_id, "CASH_OUT", 125, "all of it")[0]
+        assert css.calculate_expected_cash(sid)[2] == 0
+        assert not css.record_cash_movement(sid, admin_emp_id, "CASH_OUT", 0.01, "empty drawer")[0]
+        assert css.record_cash_movement(sid, admin_emp_id, "CASH_IN", 50, "owner float")[0]
+        assert css.record_cash_movement(sid, admin_emp_id, "CASH_OUT", 50, "supplier")[0]
+
 
 class TestCloseSession:
     def test_close_with_shortage(self, seeded_shop, admin_emp_id):

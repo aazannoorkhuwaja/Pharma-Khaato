@@ -1,17 +1,14 @@
 import os
 import sys
 import time
-import logging
 import sqlite3
-import platform
 import threading
 from decimal import Decimal
-from contextlib import contextmanager
+import contextlib
 
 from core.logger import get_logger
 from core.path_manager import PathManager
 from core.migration_manager import MigrationManager
-from config import ApplicationSettings
 
 logger = get_logger("PharmaKhaatoDB")
 
@@ -36,7 +33,7 @@ def bounded_setting(name, default, minimum, maximum):
         return default
 
 
-@contextmanager
+@contextlib.contextmanager
 def database_guard():
     """Exclude maintenance while an operation is using the local store."""
     with _DB_GATE:
@@ -66,10 +63,12 @@ def close_all_connections():
         _THREAD_LOCAL.sqlite_path = None
 
 
-@contextmanager
+@contextlib.contextmanager
 def database_maintenance():
     """Drain managed transactions and close worker connections before replacement."""
     with _DB_GATE:
+        from core.store_ownership import acquire_store
+        acquire_store(PathManager.get_db_path())
         close_all_connections()
         _MIGRATED_PATHS.discard(PathManager.get_db_path())
         yield
@@ -165,6 +164,8 @@ class UnifiedConnection:
 def _get_sqlite_connection():
     """Initialize and return a long-lived thread-local SQLite connection."""
     db_path = PathManager.get_db_path()
+    from core.store_ownership import acquire_store
+    acquire_store(db_path)
     from core.backup_service import recover_interrupted_restore
     recover_interrupted_restore()
 
@@ -186,6 +187,8 @@ def _get_sqlite_connection():
         timeout=_SQLITE_BUSY_TIMEOUT_MS / 1000.0,
     )
 
+    from core.financial_storage import register
+    register(conn)
     try:
         # High-performance desktop settings. WAL keeps reads concurrent with normal
         # writes; a short busy timeout avoids turning lock contention into a
@@ -228,6 +231,10 @@ def _get_sqlite_connection():
 
 def get_conn():
     """Main database connection factory for the local SQLite database."""
+    from core.business_time import business_timezone
+    # Fail closed before touching the store, including interrupted-restore recovery.
+    # Correct the timezone and restart; the pending restore marker remains intact.
+    business_timezone()
     with _DB_GATE:
         if PathManager.get_db_path() in _RESTART_PATHS:
             raise RuntimeError("Recovery completed. Restart Pharma Khaato before continuing work.")
@@ -247,7 +254,34 @@ def reset_thread_connections():
             _THREAD_LOCAL.sqlite_path = None
 
 
-@contextmanager
+_SLOW_TRANSACTION_MS = bounded_setting("PHARMA_KHAATO_SLOW_TRANSACTION_MS", 500, 50, 60000)
+
+
+_ENGINE_FILES = {os.path.normcase(os.path.abspath(path)) for path in (__file__, contextlib.__file__)}
+
+
+def _report_slow_transaction(started, began):
+    """Log transactions that held the shared lock long enough to stall counters.
+
+    Every counter's sale waits for this lock, so a slow query anywhere shows
+    up as a slow till. The log names the caller so support can find it, and
+    says how much of the time went on waiting for another program (a backup
+    tool, a second copy of the app) to release SQLite's write lock.
+    """
+    finished = time.monotonic()
+    elapsed_ms = (finished - started) * 1000
+    if elapsed_ms < _SLOW_TRANSACTION_MS:
+        return
+    waited_ms = ((began or finished) - started) * 1000
+    caller = sys._getframe(1)
+    while caller.f_back is not None and os.path.normcase(os.path.abspath(caller.f_code.co_filename)) in _ENGINE_FILES:
+        caller = caller.f_back
+    waited = f" ({waited_ms:.0f} ms of it waiting for another program's write lock)" if waited_ms >= 50 else ""
+    logger.warning("Shop database was held for %.0f ms by %s (%s:%d)%s; other counters waited.",
+                   elapsed_ms, caller.f_code.co_name, os.path.basename(caller.f_code.co_filename), caller.f_lineno, waited)
+
+
+@contextlib.contextmanager
 def get_db(immediate=False):
     """Own one transaction; nested helpers never commit their caller's writes.
 
@@ -256,14 +290,17 @@ def get_db(immediate=False):
     """
     with _DB_GATE:
         conn = get_conn()
+        nested = conn.raw_conn.in_transaction
         cur = conn.cursor()
+        started = time.monotonic()
+        began = None
         try:
-            nested = conn.raw_conn.in_transaction
             savepoint = f"pk_nested_{time.monotonic_ns()}"
             if nested:
                 cur.execute(f"SAVEPOINT {savepoint}")
             else:
                 cur.execute("BEGIN IMMEDIATE" if immediate else "BEGIN")
+            began = time.monotonic()
             try:
                 yield conn, cur
                 if nested:
@@ -279,3 +316,5 @@ def get_db(immediate=False):
                 raise
         finally:
             cur.close()
+            if not nested:
+                _report_slow_transaction(started, began)

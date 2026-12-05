@@ -1,5 +1,7 @@
 import os
-from datetime import datetime
+import textwrap
+from types import SimpleNamespace
+from core.business_time import business_now, business_timestamp
 from decimal import Decimal, ROUND_HALF_UP
 
 from core.path_manager import PathManager
@@ -100,6 +102,42 @@ def _center(text: str, width: int) -> str:
     return str(text or "")[:width].center(width)
 
 
+def _wrap(text, width: int) -> list[str]:
+    return textwrap.wrap(" ".join(str(text or "").split()), max(1, width), break_on_hyphens=False) or [""]
+
+
+def _centered(text: str, width: int) -> list[str]:
+    """Header and footer text over several centred lines instead of cut off."""
+    return [part.center(width) for part in _wrap(text, width)]
+
+
+def _item_name(item, column: int):
+    """An item name fitted to its column, carried onto indented lines below.
+
+    Names were cut at the column width, so "Augmentin 625mg Tablet" printed
+    without its strength. The patient and pharmacist need the whole name.
+    """
+    first, *rest = _wrap(item.get("name") or "Item", column)
+    more = _wrap(" ".join(rest), column - 1) if rest else []
+    return first, [" " + part for part in more]
+
+
+def _item_rows(r, column: int):
+    """Each sale line as (name, continuation lines, qty, rate, line total)."""
+    for item in r.items:
+        name, more = _item_name(item, column)
+        yield name, more, int(item.get("qty", 1)), _rate(Decimal(str(item.get("price", 0)))), _item_total(item)
+
+
+def _product_table(r):
+    """The Product/Qty/Price/Sub table of the detailed and standard layouts."""
+    lines = [f"{'Product':<18} {'Qty':<4} {'Price':>8} {'Sub':>8}", r.sep]
+    for name, more, qty, rate, line_total in _item_rows(r, 17):
+        lines.append(f"{name:<18} {qty:<4} {rate:>8} {line_total:>8.2f}")
+        lines.extend(more)
+    return lines
+
+
 def _pair(left: str, right: str, width: int) -> str:
     left = str(left)
     right = str(right)
@@ -115,17 +153,17 @@ def _pharmacy_header(width: int, settings: dict, *, tax_focused: bool = False):
     p_lic = settings.get("license_number", "NOT_CONFIGURED")
     p_ntn = settings.get("ntn_number", "NOT_CONFIGURED")
 
-    lines = [_center(p_name, width)]
+    lines = _centered(p_name, width)
     if _is_valid_setting(p_slogan) and not tax_focused:
-        lines.append(_center(p_slogan, width))
+        lines.extend(_centered(p_slogan, width))
     if _is_valid_setting(p_address):
-        lines.append(_center(p_address, width))
+        lines.extend(_centered(p_address, width))
     if _is_valid_setting(p_phone):
-        lines.append(_center(f"Phone: {p_phone}", width))
+        lines.extend(_centered(f"Phone: {p_phone}", width))
     if _is_valid_setting(p_lic):
-        lines.append(_center(f"Licence: {p_lic}", width))
+        lines.extend(_centered(f"Licence: {p_lic}", width))
     if _is_valid_setting(p_ntn):
-        lines.append(_center(f"NTN: {p_ntn}", width))
+        lines.extend(_centered(f"NTN: {p_ntn}", width))
     return lines
 
 
@@ -158,6 +196,150 @@ def _purchase_receipt_context(purchase_id, fallback_payment="Cash", fallback_cas
         return str(fallback_payment or "Cash"), str(fallback_cashier or "Cashier")
 
 
+def _compact_58_lines(r):
+    lines = []
+    lines.extend(_pharmacy_header(r.width, r.settings))
+    lines.append(r.sep)
+    lines.append(f"Sale #{r.purchase_id}  {r.now[:10]}")
+    lines.append(f"Pay: {r.payment_method}")
+    lines.append(r.sep)
+    for name, more, qty, rate, line_total in _item_rows(r, r.width):
+        lines.append(name)
+        lines.extend(more)
+        lines.append(_pair(f" {qty} x {rate}", f"{line_total:.2f}", r.width))
+    lines.append(r.sep)
+    lines.append(_pair("TOTAL", f"Rs.{r.grand_total:.2f}", r.width))
+    if r.amount_received is not None:
+        lines.append(_pair("Received", f"Rs.{_money(r.amount_received):.2f}", r.width))
+    if r.change is not None:
+        lines.append(_pair("Change", f"Rs.{_money(r.change):.2f}", r.width))
+    return lines
+
+
+def _professional_80_lines(r):
+    lines = []
+    lines.append(r.strong)
+    lines.extend(_pharmacy_header(r.width, r.settings))
+    lines.append(r.strong)
+    lines.append(_center("SALES RECEIPT", r.width))
+    lines.append(r.sep)
+    lines.append(_pair(f"Receipt: #{r.purchase_id}", r.now[:10], r.width))
+    lines.append(_pair(f"Cashier: {r.cashier_name}", r.now[11:16], r.width))
+    lines.append(f"Customer: {r.customer_id}")
+    lines.append(f"Payment:  {r.payment_method}")
+    lines.append(r.sep)
+    lines.append(f"{'ITEM':<20}{'QTY':>4}{'PRICE':>8}{'AMT':>10}"[:r.width])
+    lines.append(r.sep)
+    for name, more, qty, rate, line_total in _item_rows(r, 19):
+        lines.append(f"{name:<20}{qty:>4}{rate:>8}{line_total:>10.2f}"[:r.width])
+        lines.extend(more)
+    lines.append(r.sep)
+    lines.append(_pair("Subtotal", f"Rs. {r.subtotal:.2f}", r.width))
+    if r.dec_discount:
+        lines.append(_pair("Discount", f"- Rs. {r.dec_discount:.2f}", r.width))
+    if r.dec_tax:
+        lines.append(_pair("Tax", f"Rs. {r.dec_tax:.2f}", r.width))
+    lines.append(r.strong)
+    lines.append(_pair("TOTAL", f"Rs. {r.grand_total:.2f}", r.width))
+    if r.amount_received is not None:
+        lines.append(_pair("Amount received", f"Rs. {_money(r.amount_received):.2f}", r.width))
+    if r.change is not None:
+        lines.append(_pair("Change", f"Rs. {_money(r.change):.2f}", r.width))
+    lines.append(r.strong)
+    return lines
+
+
+def _detailed_80_lines(r):
+    lines = []
+    lines.append(r.strong)
+    lines.extend(_pharmacy_header(r.width, r.settings))
+    lines.append(r.strong)
+    lines.append(f"Invoice: #{r.purchase_id}")
+    lines.append(f"Date: {r.now}")
+    lines.append(f"Cashier: {r.cashier_name}")
+    lines.append(f"Customer: {r.customer_id}")
+    lines.append(f"Payment method: {r.payment_method}")
+    lines.append(r.sep)
+    lines.extend(_product_table(r))
+    lines.append(r.sep)
+    lines.append(_pair("Subtotal", f"Rs.{r.subtotal:.2f}", r.width))
+    lines.append(_pair("Discount", f"Rs.{r.dec_discount:.2f}", r.width))
+    lines.append(_pair("Tax", f"Rs.{r.dec_tax:.2f}", r.width))
+    lines.append(r.strong)
+    lines.append(_pair("GRAND TOTAL", f"Rs.{r.grand_total:.2f}", r.width))
+    if r.amount_received is not None:
+        lines.append(_pair("Amount received", f"Rs.{_money(r.amount_received):.2f}", r.width))
+    if r.change is not None:
+        lines.append(_pair("Change given", f"Rs.{_money(r.change):.2f}", r.width))
+    return lines
+
+
+def _tax_invoice_80_lines(r):
+    lines = []
+    lines.append(r.strong)
+    lines.extend(_pharmacy_header(r.width, r.settings, tax_focused=True))
+    lines.append(r.strong)
+    lines.append(_center("TAX INVOICE", r.width))
+    lines.append(r.sep)
+    lines.append(f"Invoice No: {r.purchase_id}")
+    lines.append(f"Date/Time: {r.now}")
+    lines.append(f"Customer: {r.customer_id}")
+    lines.append(f"Cashier: {r.cashier_name}")
+    lines.append(r.sep)
+    lines.append(f"{'Description':<19}{'Qty':>4}{'Rate':>8}{'Amount':>11}"[:r.width])
+    lines.append(r.sep)
+    for name, more, qty, rate, line_total in _item_rows(r, 18):
+        lines.append(f"{name:<19}{qty:>4}{rate:>8}{line_total:>11.2f}"[:r.width])
+        lines.extend(more)
+    lines.append(r.sep)
+    lines.append(_pair("Gross amount", f"Rs.{r.subtotal:.2f}", r.width))
+    if r.dec_discount:
+        lines.append(_pair("Discount", f"Rs.{r.dec_discount:.2f}", r.width))
+    lines.append(_pair("Tax", f"Rs.{r.dec_tax:.2f}", r.width))
+    lines.append(r.strong)
+    lines.append(_pair("NET PAYABLE", f"Rs.{r.grand_total:.2f}", r.width))
+    lines.append(f"Tender: {r.payment_method}")
+    return lines
+
+
+def _standard_80_lines(r):
+    lines = []
+    lines.append(r.strong)
+    lines.extend(_pharmacy_header(r.width, r.settings))
+    lines.append(r.strong)
+    lines.append(f"Invoice ID:  #{r.purchase_id}")
+    lines.append(f"Date/Time:   {r.now}")
+    lines.append(f"Cashier:     {r.cashier_name}")
+    lines.append(f"Customer:    {r.customer_id}")
+    lines.append(f"Payment:     {r.payment_method}")
+    lines.append(r.sep)
+    lines.extend(_product_table(r))
+    lines.append(r.sep)
+    lines.append(_pair("Subtotal:", f"Rs.{r.subtotal:.2f}", r.width))
+    if r.dec_discount:
+        lines.append(_pair("Discount:", f"Rs.{r.dec_discount:.2f}", r.width))
+    if r.dec_tax:
+        lines.append(_pair("Tax:", f"Rs.{r.dec_tax:.2f}", r.width))
+    lines.append(r.sep)
+    lines.append(_pair("GRAND TOTAL:", f"Rs.{r.grand_total:.2f}", r.width))
+    if r.amount_received is not None:
+        lines.append(_pair("Amount Received:", f"Rs.{_money(r.amount_received):.2f}", r.width))
+    if r.change is not None:
+        lines.append(_pair("Change Given:", f"Rs.{_money(r.change):.2f}", r.width))
+    lines.append(r.strong)
+    return lines
+
+
+# Each template turns the prepared sale (see generate_invoice_text) into lines.
+_TEMPLATE_LINES = {
+    "compact_58": _compact_58_lines,
+    "professional_80": _professional_80_lines,
+    "detailed_80": _detailed_80_lines,
+    "tax_invoice_80": _tax_invoice_80_lines,
+    "standard_80": _standard_80_lines,
+}
+
+
 def generate_invoice_text(
     purchase_id,
     customer_id,
@@ -179,7 +361,7 @@ def generate_invoice_text(
     width = _template_width(key)
     sep = "-" * width
     strong = "=" * width
-    now = sale_datetime or datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    now = sale_datetime or business_timestamp()
     # A database reference is not useful customer-facing receipt information.
     identity = str(customer_id or "Walk-in Customer").strip()
     if identity.upper() in {"WALKIN", "GUEST_WALKIN"} or identity.startswith("CUST_"):
@@ -193,159 +375,66 @@ def generate_invoice_text(
     grand_total = _money(total)
     subtotal = sum((_item_total(item) for item in items), Decimal("0.00"))
     items = [dict(item, name=str(item.get("name", "Item")) + (" [" + str(item["unit_label"]) + "]" if item.get("unit_label") else "")) for item in items]
-    lines = []
-
-    if key == "compact_58":
-        lines.extend(_pharmacy_header(width, settings))
-        lines.append(sep)
-        lines.append(f"Sale #{purchase_id}  {now[:10]}")
-        lines.append(f"Pay: {payment_method}")
-        lines.append(sep)
-        for item in items:
-            name = str(item.get("name", "Item"))[:20]
-            qty = int(item.get("qty", 1))
-            price = Decimal(str(item.get("price", 0)))
-            line_total = _item_total(item)
-            lines.append(name)
-            lines.append(_pair(f" {qty} x {_rate(price)}", f"{line_total:.2f}", width))
-        lines.append(sep)
-        lines.append(_pair("TOTAL", f"Rs.{grand_total:.2f}", width))
-        if amount_received is not None:
-            lines.append(_pair("Received", f"Rs.{_money(amount_received):.2f}", width))
-        if change is not None:
-            lines.append(_pair("Change", f"Rs.{_money(change):.2f}", width))
-
-    elif key == "professional_80":
-        lines.append(strong)
-        lines.extend(_pharmacy_header(width, settings))
-        lines.append(strong)
-        lines.append(_center("SALES RECEIPT", width))
-        lines.append(sep)
-        lines.append(_pair(f"Receipt: #{purchase_id}", now[:10], width))
-        lines.append(_pair(f"Cashier: {cashier_name}", now[11:16], width))
-        lines.append(f"Customer: {customer_id}")
-        lines.append(f"Payment:  {payment_method}")
-        lines.append(sep)
-        lines.append(f"{'ITEM':<20}{'QTY':>4}{'PRICE':>8}{'AMT':>10}"[:width])
-        lines.append(sep)
-        for item in items:
-            name = str(item.get("name", "Item"))[:19]
-            qty = int(item.get("qty", 1))
-            price = Decimal(str(item.get("price", 0)))
-            line_total = _item_total(item)
-            lines.append(f"{name:<20}{qty:>4}{_rate(price):>8}{line_total:>10.2f}"[:width])
-        lines.append(sep)
-        lines.append(_pair("Subtotal", f"Rs. {subtotal:.2f}", width))
-        if dec_discount:
-            lines.append(_pair("Discount", f"- Rs. {dec_discount:.2f}", width))
-        if dec_tax:
-            lines.append(_pair("Tax", f"Rs. {dec_tax:.2f}", width))
-        lines.append(strong)
-        lines.append(_pair("TOTAL", f"Rs. {grand_total:.2f}", width))
-        if amount_received is not None:
-            lines.append(_pair("Amount received", f"Rs. {_money(amount_received):.2f}", width))
-        if change is not None:
-            lines.append(_pair("Change", f"Rs. {_money(change):.2f}", width))
-        lines.append(strong)
-
-    elif key == "detailed_80":
-        lines.append(strong)
-        lines.extend(_pharmacy_header(width, settings))
-        lines.append(strong)
-        lines.append(f"Invoice: #{purchase_id}")
-        lines.append(f"Date: {now}")
-        lines.append(f"Cashier: {cashier_name}")
-        lines.append(f"Customer: {customer_id}")
-        lines.append(f"Payment method: {payment_method}")
-        lines.append(sep)
-        lines.append(f"{'Product':<18} {'Qty':<4} {'Price':>8} {'Sub':>8}")
-        lines.append(sep)
-        for item in items:
-            name = str(item.get("name", "Item"))[:17]
-            qty = int(item.get("qty", 1))
-            price = Decimal(str(item.get("price", 0)))
-            line_total = _item_total(item)
-            lines.append(f"{name:<18} {qty:<4} {_rate(price):>8} {line_total:>8.2f}")
-        lines.append(sep)
-        lines.append(_pair("Subtotal", f"Rs.{subtotal:.2f}", width))
-        lines.append(_pair("Discount", f"Rs.{dec_discount:.2f}", width))
-        lines.append(_pair("Tax", f"Rs.{dec_tax:.2f}", width))
-        lines.append(strong)
-        lines.append(_pair("GRAND TOTAL", f"Rs.{grand_total:.2f}", width))
-        if amount_received is not None:
-            lines.append(_pair("Amount received", f"Rs.{_money(amount_received):.2f}", width))
-        if change is not None:
-            lines.append(_pair("Change given", f"Rs.{_money(change):.2f}", width))
-
-    elif key == "tax_invoice_80":
-        lines.append(strong)
-        lines.extend(_pharmacy_header(width, settings, tax_focused=True))
-        lines.append(strong)
-        lines.append(_center("TAX INVOICE", width))
-        lines.append(sep)
-        lines.append(f"Invoice No: {purchase_id}")
-        lines.append(f"Date/Time: {now}")
-        lines.append(f"Customer: {customer_id}")
-        lines.append(f"Cashier: {cashier_name}")
-        lines.append(sep)
-        lines.append(f"{'Description':<19}{'Qty':>4}{'Rate':>8}{'Amount':>11}"[:width])
-        lines.append(sep)
-        for item in items:
-            name = str(item.get("name", "Item"))[:18]
-            qty = int(item.get("qty", 1))
-            price = Decimal(str(item.get("price", 0)))
-            line_total = _item_total(item)
-            lines.append(f"{name:<19}{qty:>4}{_rate(price):>8}{line_total:>11.2f}"[:width])
-        lines.append(sep)
-        lines.append(_pair("Gross amount", f"Rs.{subtotal:.2f}", width))
-        if dec_discount:
-            lines.append(_pair("Discount", f"Rs.{dec_discount:.2f}", width))
-        lines.append(_pair("Tax", f"Rs.{dec_tax:.2f}", width))
-        lines.append(strong)
-        lines.append(_pair("NET PAYABLE", f"Rs.{grand_total:.2f}", width))
-        lines.append(f"Tender: {payment_method}")
-
-    else:
-        lines.append(strong)
-        lines.extend(_pharmacy_header(width, settings))
-        lines.append(strong)
-        lines.append(f"Invoice ID:  #{purchase_id}")
-        lines.append(f"Date/Time:   {now}")
-        lines.append(f"Cashier:     {cashier_name}")
-        lines.append(f"Customer:    {customer_id}")
-        lines.append(f"Payment:     {payment_method}")
-        lines.append(sep)
-        lines.append(f"{'Product':<18} {'Qty':<4} {'Price':>8} {'Sub':>8}")
-        lines.append(sep)
-        for item in items:
-            name = str(item.get("name", "Item"))[:17]
-            qty = int(item.get("qty", 1))
-            price = Decimal(str(item.get("price", 0)))
-            line_total = _item_total(item)
-            lines.append(f"{name:<18} {qty:<4} {_rate(price):>8} {line_total:>8.2f}")
-        lines.append(sep)
-        lines.append(_pair("Subtotal:", f"Rs.{subtotal:.2f}", width))
-        if dec_discount:
-            lines.append(_pair("Discount:", f"Rs.{dec_discount:.2f}", width))
-        if dec_tax:
-            lines.append(_pair("Tax:", f"Rs.{dec_tax:.2f}", width))
-        lines.append(sep)
-        lines.append(_pair("GRAND TOTAL:", f"Rs.{grand_total:.2f}", width))
-        if amount_received is not None:
-            lines.append(_pair("Amount Received:", f"Rs.{_money(amount_received):.2f}", width))
-        if change is not None:
-            lines.append(_pair("Change Given:", f"Rs.{_money(change):.2f}", width))
-        lines.append(strong)
+    r = SimpleNamespace(
+        width=width, sep=sep, strong=strong, settings=settings, purchase_id=purchase_id, now=now,
+        payment_method=payment_method, cashier_name=cashier_name, customer_id=customer_id, items=items,
+        grand_total=grand_total, amount_received=amount_received, change=change, subtotal=subtotal,
+        dec_discount=dec_discount, dec_tax=dec_tax,
+    )
+    lines = _TEMPLATE_LINES[key](r)
 
     if _is_valid_setting(footer):
-        lines.append(_center(footer, width))
+        lines.extend(_centered(footer, width))
     lines.append(_center("Thank You for Your Visit!", width))
     lines.append(strong)
     return "\n".join(lines)
 
 
+def _print_document(document, printer) -> bool:
+    """Check paint-engine start, pagination and submission instead of a void API."""
+    from PySide6.QtCore import QRectF, QSizeF
+    from PySide6.QtGui import QPainter, QAbstractTextDocumentLayout
+    from PySide6.QtPrintSupport import QPrinter
+
+    painter = QPainter()
+    if not painter.begin(printer):
+        logger.warning("Receipt printer could not start the print job. The sale remains saved.")
+        return False
+    try:
+        page = printer.pageRect(QPrinter.DevicePixel)
+        if page.width() <= 0 or page.height() <= 0:
+            return False
+        document.documentLayout().setPaintDevice(printer)
+        document.setDocumentMargin(0)
+        document.setPageSize(QSizeF(page.width(), page.height()))
+        for number in range(document.pageCount()):
+            if number and not printer.newPage():
+                logger.warning("Receipt printer failed while starting another page.")
+                return False
+            painter.save()
+            try:
+                painter.setClipRect(QRectF(0, 0, page.width(), page.height()))
+                painter.translate(0, -number * page.height())
+                context = QAbstractTextDocumentLayout.PaintContext()
+                context.clip = QRectF(0, number * page.height(), page.width(), page.height())
+                document.documentLayout().draw(painter, context)
+            finally:
+                painter.restore()
+        submitted = painter.end()
+        return submitted and printer.printerState() not in (QPrinter.Error, QPrinter.Aborted)
+    finally:
+        if painter.isActive():
+            # A partially rendered receipt must not continue as a successful job.
+            printer.abort()
+            painter.end()
+
+
 def print_receipt_spooler(receipt_text: str, printer_name: str | None = None) -> bool:
     """Send receipt text to a configured OS printer without affecting sale state."""
+    return _spool_result(receipt_text, printer_name)[0]
+
+
+def _spool_result(receipt_text, printer_name, *, use_saved_printer=True):
     try:
         from PySide6.QtGui import QTextDocument, QFont, QPageSize, QPageLayout
         from PySide6.QtCore import QSizeF, QMarginsF
@@ -356,19 +445,19 @@ def print_receipt_spooler(receipt_text: str, printer_name: str | None = None) ->
         remote_counter = load_counter_config() is not None
         preferences = local_preferences() if remote_counter else {}
         chosen = str(printer_name or "").strip()
-        if not chosen:
+        if not chosen and use_saved_printer:
             chosen = str(preferences.get("preferred_printer", "") if remote_counter else SettingsService.get_setting("preferred_printer", "") or "").strip()
 
         if chosen and chosen not in available_printers():
             logger.warning("Configured receipt printer is not currently available: %s", chosen)
-            return False
+            return False, "The selected printer is unavailable. Reconnect it and refresh the printer list."
 
         printer = QPrinter(QPrinter.HighResolution)
         if chosen:
             printer.setPrinterName(chosen)
         if not printer.isValid():
             logger.warning("No valid OS printer is configured for receipt printing.")
-            return False
+            return False, "There is no valid printer queue. Select an installed printer in system settings."
 
         document = QTextDocument()
         document.setDefaultFont(QFont("Courier New", 9))
@@ -377,17 +466,19 @@ def print_receipt_spooler(receipt_text: str, printer_name: str | None = None) ->
         width_mm = 58.0 if template == "compact_58" else 80.0
         printer.setPageSize(QPageSize(QSizeF(width_mm, 297.0), QPageSize.Millimeter, "Receipt"))
         printer.setPageMargins(QMarginsF(2, 2, 2, 2), QPageLayout.Millimeter)
-        document.print_(printer)
+        if not _print_document(document, printer):
+            logger.warning("Receipt was not submitted successfully. Check the printer before reprinting.")
+            return False, "Submission failed. Check the printer queue for offline, paused, or failed jobs."
         logger.info("Receipt sent to OS print spooler%s.", f" ({chosen})" if chosen else "")
-        return True
+        return True, ""
     except Exception as exc:
         logger.warning("Print spooler unavailable or printer not configured: %s", exc)
-        return False
+        return False, f"The operating-system print service reported: {exc}"
 
 
 def create_receipt_snapshot(
     cur, purchase_id, customer_id, items, total, tax, discount,
-    payment_method, employee_id, amount_received=None, change=None,
+    payment_method, employee_id, amount_received=None, change=None, discount_details="",
 ):
     """Capture the exact receipt inside the caller's sale transaction."""
     cur.execute("SELECT receipt_text FROM Receipt_Snapshot WHERE purchase_id = %s", (purchase_id,))
@@ -403,13 +494,16 @@ def create_receipt_snapshot(
     customer_label = customer_label or "Walk-in Customer"
     cur.execute("SELECT printing_date, time FROM Receipt WHERE purchase_id = %s", (purchase_id,))
     receipt = cur.fetchone()
-    stamp = " ".join(str(part) for part in receipt) if receipt else datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    stamp = " ".join(str(part) for part in receipt) if receipt else business_timestamp()
     template = _template_key(settings=_receipt_settings())
     text = generate_invoice_text(
         purchase_id, customer_label, items, total, tax, discount,
         payment_method, cashier, amount_received, change, template,
         sale_datetime=stamp,
     )
+    text += discount_details
+    if payment_method == "Cash + Khatoo":
+        text += f"\nPaid now: Rs. {amount_received:,.2f}\nBalance due: Rs. {total - amount_received:,.2f}\n"
     cur.execute(
         "INSERT INTO Receipt_Snapshot (purchase_id, receipt_text, template, created_at) VALUES (%s,%s,%s,%s)",
         (purchase_id, text, template, stamp),
@@ -456,7 +550,7 @@ def _update_print_status(purchase_id, printed):
         cur.execute(
             "UPDATE Receipt_Snapshot SET print_status=%s,print_attempts=print_attempts+1, "
             "last_printed_at=CASE WHEN %s THEN %s ELSE last_printed_at END WHERE purchase_id=%s",
-            ("SENT_TO_PRINTER" if printed else "PRINT_PENDING", bool(printed), datetime.now().isoformat(), int(purchase_id)),
+            ("SENT_TO_PRINTER" if printed else "PRINT_PENDING", bool(printed), business_now().isoformat(timespec="seconds"), int(purchase_id)),
         )
 
 
@@ -544,7 +638,7 @@ def generate_invoice_file(
         return None
 
 
-def print_test_receipt(printer_name: str | None = None, template: str | None = None) -> bool:
+def print_test_receipt(printer_name: str | None = None, template: str | None = None, *, detailed=False):
     sample = generate_invoice_text(
         "TEST",
         "Walk-in Customer",
@@ -561,4 +655,6 @@ def print_test_receipt(printer_name: str | None = None, template: str | None = N
         change=275.00,
         template=template,
     )
+    if detailed:
+        return _spool_result(sample, printer_name, use_saved_printer=False)
     return print_receipt_spooler(sample, printer_name)

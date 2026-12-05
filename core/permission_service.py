@@ -28,8 +28,11 @@ _ROLE_PERMISSIONS = {
         "pos.sell", "pos.hold", "customer.read", "customer.create",
         "credit.read", "credit.collect", "cash.own_shift",
         "inventory.read", "inventory.manage", "reports.read", "returns.process",
+        "cash.counter_shift",
     },
-    "manager": {"*"},
+    "manager": {"pos.sell", "pos.hold", "customer.read", "customer.create", "credit.read",
+                "credit.collect", "cash.own_shift", "inventory.read", "inventory.manage",
+                "reports.read", "returns.process", "cash.counter_shift"},
     "admin": {"*"},
     "administrator": {"*"},
 }
@@ -58,7 +61,7 @@ def get_employee_role(employee_id: int) -> str | None:
 
     try:
         with get_db() as (_conn, cur):
-            cur.execute("SELECT occupation FROM Employee WHERE Employee_id = %s", (employee_id,))
+            cur.execute("SELECT occupation FROM Employee WHERE Employee_id = %s AND is_active=1", (employee_id,))
             row = cur.fetchone()
         if not row:
             return None
@@ -85,3 +88,10 @@ def require_permission(employee_id: int, action: str) -> tuple[bool, str]:
     if role is None:
         return False, "Your staff account could not be verified. Sign in again."
     return False, "Your account does not have permission for this action."
+
+
+def ensure_permission(employee_id: int, action: str) -> None:
+    """Raise ValueError with the staff-facing reason when the action is not allowed."""
+    allowed, message = require_permission(employee_id, action)
+    if not allowed:
+        raise ValueError(message)

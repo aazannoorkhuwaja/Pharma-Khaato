@@ -8,7 +8,6 @@ from PySide6.QtWidgets import (
     QTableWidget, QTableWidgetItem, QHeaderView, QDateEdit, QFileDialog,
     QMessageBox, QTabWidget,
 )
-from PySide6.QtCore import QDate
 
 from ui.theme.tokens import ThemeTokens
 from ui.widgets.card import Card
@@ -18,6 +17,7 @@ from ui.widgets.toast import ToastType, show_toast
 from ui.widgets.table_polish import polish_table
 from ui.app.async_tasks import AsyncTaskRunner
 from controllers.reports_controller import ReportsController
+from controllers.shop_clock import shop_qdate, shop_today
 
 _REPORTS_CONTROLLER = ReportsController()
 
@@ -41,7 +41,7 @@ class ReportsScreen(QWidget):
             "Review real sales, collections and stock risks before making decisions."
         )
         self.dt_picker = QDateEdit()
-        self.dt_picker.setDate(QDate.currentDate())
+        self.dt_picker.setDate(shop_qdate())
         self.dt_picker.setCalendarPopup(True)
         self.dt_picker.setAccessibleName("Report date")
         self.dt_picker.dateChanged.connect(self._refresh_financials)
@@ -60,7 +60,7 @@ class ReportsScreen(QWidget):
         shortcuts.setVerticalSpacing(8)
         for column, (label, destination) in enumerate((
             ("Review Stock Alerts", "inventory"),
-            ("Customer Credit", "khatoo"),
+            ("Customer Dues", "khatoo"),
             ("Shift & Cash", "cash_session"),
             ("System & Backup", "settings"),
         )):
@@ -378,7 +378,7 @@ class ReportsScreen(QWidget):
         path, _ = QFileDialog.getSaveFileName(
             self,
             "Export Stock Report",
-            f"PharmaKhaato_Stock_{date.today()}.csv",
+            f"PharmaKhaato_Stock_{shop_today()}.csv",
             "CSV Files (*.csv)",
         )
         if not path:
@@ -396,8 +396,8 @@ class ReportsScreen(QWidget):
                 writer.writerow(["Product", "Category", "In Stock", "Alert Level", "Price"])
                 for item in low_rows:
                     writer.writerow([
-                        item["product_name"],
-                        item["category"],
+                        ReportsController.spreadsheet_text(item["product_name"]),
+                        ReportsController.spreadsheet_text(item["category"]),
                         item["stock_quantity"],
                         item["reorder_level"],
                         f"Rs. {float(item['unit_price']):.2f}",
@@ -407,11 +407,11 @@ class ReportsScreen(QWidget):
                 writer.writerow(["Product", "Qty", "Expiry", "Days Left", "Category"])
                 for item in expiry_rows:
                     writer.writerow([
-                        item["product_name"],
+                        ReportsController.spreadsheet_text(item["product_name"]),
                         item["quantity"],
-                        item["expiry_date"],
+                        ReportsController.spreadsheet_text(item["expiry_date"]),
                         item["days_left"],
-                        item["category"],
+                        ReportsController.spreadsheet_text(item["category"]),
                     ])
             return path
 

@@ -11,7 +11,7 @@ class InventoryController:
         try:
             from ui.app.state.session_state import SessionState
             user = SessionState.get_instance().current_user or {}
-            employee_id = int(user.get("id"))
+            int(user.get("id"))  # a signed-in user has a numeric id
             return True, ""
         except (TypeError, ValueError):
             return False, "Sign in again before changing stock or products."
@@ -151,8 +151,3 @@ class InventoryController:
 
     def active_batches(self, limit=300):
         return self.model.active_batches(limit)
-
-
-def business_date():
-    from core.business_time import business_date as shop_date
-    return shop_date()

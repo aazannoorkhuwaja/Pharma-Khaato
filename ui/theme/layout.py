@@ -16,6 +16,15 @@ class LayoutMetrics:
     SIDEBAR_FULL_AT = 1260
     SIDEBAR_COMPACT_AT = 1080
 
+    # Below this window height the sidebar's decorative mark is hidden so the
+    # navigation and the pinned Tools / Sign Out footer fit without scrolling.
+    SIDEBAR_MARK_MIN_HEIGHT = 860
+
+    # The till uses compact payment buttons and a shorter customer card below
+    # this screen height (1366x768 and 1280x720 laptops), so the cart keeps
+    # more rows and checkout stays in view.
+    POS_SHORT_HEIGHT = 760
+
     SIDEBAR_FULL = 230
     SIDEBAR_COMPACT = 176
     SIDEBAR_MINI = 84

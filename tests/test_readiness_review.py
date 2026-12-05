@@ -2,16 +2,7 @@
 import pytest
 from PySide6.QtCore import QThreadPool
 from PySide6.QtWidgets import QLabel
-from tests.test_recording_review import owner, settle
-
-
-@pytest.fixture
-def styled(qapp):
-    from ui.theme.theme_manager import ThemeManager
-    yield ThemeManager
-    ThemeManager.set_font_scale(1, save=False)
-    ThemeManager.set_theme('light', save=False)
-    qapp.setStyleSheet('')
+from tests.test_recording_review import settle
 
 
 @pytest.mark.parametrize('scale', [1.0, 1.25, 1.5])

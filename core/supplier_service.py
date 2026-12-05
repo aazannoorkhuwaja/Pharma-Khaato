@@ -5,8 +5,9 @@ import re
 from decimal import Decimal, ROUND_HALF_UP
 
 from core.business_time import business_now, business_date
+from core.cash_session_service import counter_cash_session, _session_summary
 from core.db_engine import get_db
-from core.permission_service import require_permission
+from core.permission_service import ensure_permission
 from core.unit_service import whole_quantity, convert_quantity, resolve_unit
 
 
@@ -18,9 +19,7 @@ def _minor(value):
 
 
 def _authorize(employee_id):
-    allowed,message=require_permission(employee_id,'inventory.manage')
-    if not allowed:
-        raise ValueError(message)
+    ensure_permission(employee_id,'inventory.manage')
 
 
 def _prior(cur,operation_id,employee_id,payload):
@@ -60,13 +59,9 @@ def _payment(cur,supplier_id,minor,method,employee_id,terminal_id,note,invoice_i
     session_id=None
     now=business_now().isoformat(timespec='seconds')
     if method=='Cash from drawer':
-        cur.execute("SELECT id FROM Cash_Register_Session WHERE employee_id=%s AND terminal_id=%s AND status='OPEN'",
-                    (employee_id,terminal_id or 'local'))
-        row=cur.fetchone()
-        if not row:
-            raise ValueError('Start a cash shift before paying a supplier from this drawer.')
-        session_id=int(row[0])
-        from core.cash_session_service import _session_summary
+        session_id=counter_cash_session(cur,employee_id,terminal_id)
+        if session_id is None:
+            raise ValueError('Open a cash shift on this counter before paying a supplier from this drawer.')
         if _minor(_session_summary(cur,session_id)['expected_cash']) < minor:
             raise ValueError('The recorded drawer cash is too low. Add the physical cash first or choose Outside drawer.')
         cur.execute("INSERT INTO Cash_Movement(session_id,employee_id,movement_type,amount,reason,created_at) VALUES(%s,%s,'CASH_OUT',%s,%s,%s)",
@@ -102,7 +97,7 @@ def receive_invoice(supplier_id,reference,lines,employee_id,*,operation_id,paid_
                 product=int(line['product_id'])
                 quantity=whole_quantity(line['quantity'])
                 unit=line.get('unit_code','base')
-                multiplier=resolve_unit(product,unit,cur=cur)['multiplier']
+                resolve_unit(product,unit,cur=cur)  # refuses a unit this product does not have
                 cost=Decimal(str(line['cost_per_unit']))
                 line_minor=_minor(cost*quantity)
                 bonus=whole_quantity(line.get('bonus_base_units',0),allow_zero=True)

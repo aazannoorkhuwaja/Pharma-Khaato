@@ -13,8 +13,16 @@ from ui.theme.tokens import ThemeTokens
 from ui.theme.layout import LayoutMetrics
 from controllers.settings_controller import SettingsController
 
-_SETTINGS_CONTROLLER = SettingsController()
 from core.logger import get_logger
+
+_SETTINGS_CONTROLLER = SettingsController()
+_ICON_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "icons")
+
+
+def _icon_url(name: str, dark: bool) -> str:
+    """Absolute, forward-slash path for a bundled theme icon (Qt url() syntax)."""
+    return os.path.join(_ICON_DIR, f"{name}-{'dark' if dark else 'light'}.svg").replace(os.sep, "/")
+
 
 logger = get_logger("PharmaKhaatoTheme")
 
@@ -178,7 +186,6 @@ class ThemeManager:
         action_h  = LayoutMetrics.scaled(LayoutMetrics.PRIMARY_ACTION_HEIGHT, scale)
         row_pv    = max(4, int(7 * scale * density_ratio))
         row_ph    = max(8, int(10 * scale))
-        card_gap  = max(8, int(14 * scale * density_ratio))
         scroll_w  = max(8, int(10 * scale))
         sidebar_bg = "#152843" if not is_dark else "#0E1A2C"
         sidebar_hover = "#243C56" if not is_dark else "#1A3047"
@@ -196,7 +203,15 @@ class ThemeManager:
         txt2      = t.TEXT_SECONDARY
         accent    = t.ACCENT
         acc_lt    = t.ACCENT_LIGHT
+        # Soft backgrounds for money owed: green says "all good", so a short
+        # payment or an amount added to dues must not sit on it.
+        danger_lt, danger_fg = ("#3B1111", "#F87171") if is_dark else ("#FDECEC", "#B91C1C")
+        warn_lt   = "#45290A" if is_dark else "#FEF3E2"
         r_sm      = t.RADIUS_SM
+        # Stylesheet sub-controls draw no arrow unless given an image.
+        arrow       = LayoutMetrics.scaled(10, scale)
+        arrow_down  = _icon_url("chevron-down", is_dark)
+        arrow_up    = _icon_url("chevron-up", is_dark)
         r_md      = t.RADIUS_MD
 
         # Button hover: subtle elevation shift
@@ -233,6 +248,8 @@ class ThemeManager:
             background: {acc_lt}; border-radius: {r_sm}px; padding: 8px;
             font-weight: 700;
         }}
+        QLabel#changeDue[uiTone="danger"] {{ background: {danger_lt}; color: {danger_fg}; }}
+        QLabel#changeDue[uiTone="warning"] {{ background: {warn_lt}; color: {t.WARNING}; }}
         QPushButton#quantityStep {{
             min-width: {int(18 * scale)}px; max-width: {int(24 * scale)}px;
             min-height: {int(22 * scale)}px; padding: 0px;
@@ -276,9 +293,12 @@ class ThemeManager:
             border-right: 1px solid {sidebar_hover};
         }}
         QScrollArea#sidebarScroll, QScrollArea#sidebarScroll > QWidget,
-        QWidget#sidebarBody {{
+        QWidget#sidebarBody, QWidget#sidebarFooter {{
             background: {sidebar_bg};
             border: none;
+        }}
+        QWidget#sidebarFooter {{
+            border-top: 1px solid {sidebar_hover};
         }}
         QLabel#sidebarBrand {{
             color: #FFFFFF;
@@ -379,6 +399,17 @@ class ThemeManager:
         }}
         QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{
             height: 0px;
+        }}
+        /* The navigation scrolls on short screens; keep its bar in the
+           sidebar's colours instead of a pale strip down the dark sidebar. */
+        QScrollArea#sidebarScroll QScrollBar:vertical {{
+            background: {sidebar_bg};
+        }}
+        QScrollArea#sidebarScroll QScrollBar::handle:vertical {{
+            background: {sidebar_hover};
+        }}
+        QScrollArea#sidebarScroll QScrollBar::handle:vertical:hover {{
+            background: {sidebar_muted};
         }}
         QScrollBar:horizontal {{
             background: {bg};
@@ -603,11 +634,44 @@ class ThemeManager:
             border: 2px solid {t.BORDER_FOCUS};
             background-color: {surf};
         }}
-        QComboBox::drop-down {{
+        QComboBox::drop-down, QDateEdit::drop-down, QDateTimeEdit::drop-down {{
             subcontrol-origin: padding;
             subcontrol-position: top right;
             width: {LayoutMetrics.scaled(24, scale)}px;
             border-left: 1px solid {bd_sub};
+        }}
+        QComboBox::down-arrow, QDateEdit::down-arrow, QDateTimeEdit::down-arrow,
+        QSpinBox::down-arrow, QDoubleSpinBox::down-arrow, QTimeEdit::down-arrow {{
+            image: url("{arrow_down}");
+            width: {arrow}px;
+            height: {arrow}px;
+        }}
+        QSpinBox::up-button, QDoubleSpinBox::up-button, QTimeEdit::up-button {{
+            subcontrol-origin: border;
+            subcontrol-position: top right;
+            width: {LayoutMetrics.scaled(22, scale)}px;
+            border-left: 1px solid {bd_sub};
+            border-top-right-radius: {r_sm}px;
+        }}
+        QSpinBox::down-button, QDoubleSpinBox::down-button, QTimeEdit::down-button {{
+            subcontrol-origin: border;
+            subcontrol-position: bottom right;
+            width: {LayoutMetrics.scaled(22, scale)}px;
+            border-left: 1px solid {bd_sub};
+            border-bottom-right-radius: {r_sm}px;
+        }}
+        QSpinBox::up-button:hover, QDoubleSpinBox::up-button:hover, QTimeEdit::up-button:hover,
+        QSpinBox::down-button:hover, QDoubleSpinBox::down-button:hover, QTimeEdit::down-button:hover {{
+            background-color: {btn_hover_bg};
+        }}
+        QSpinBox::up-arrow, QDoubleSpinBox::up-arrow, QTimeEdit::up-arrow {{
+            image: url("{arrow_up}");
+            width: {arrow}px;
+            height: {arrow}px;
+        }}
+        QSpinBox::up-arrow:disabled, QDoubleSpinBox::up-arrow:disabled, QSpinBox::down-arrow:disabled,
+        QDoubleSpinBox::down-arrow:disabled, QComboBox::down-arrow:disabled {{
+            image: none;
         }}
         QComboBox QAbstractItemView {{
             background-color: {surf};

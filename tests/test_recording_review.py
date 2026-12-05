@@ -1,19 +1,8 @@
 """Regression coverage for the fifteen pharmacy recording findings."""
 import pytest
-from PySide6.QtCore import QDate, QThreadPool, Qt
+from PySide6.QtCore import QDate, Qt
 from PySide6.QtWidgets import QScrollArea, QFormLayout, QLabel
 from PySide6.QtGui import QPalette
-
-
-@pytest.fixture
-def owner(qapp, seeded_shop, admin_emp_id, qtbot):
-    from ui.app.state.session_state import SessionState
-    state = SessionState.get_instance()
-    state.set_user({'id': admin_emp_id, 'username': 'admin', 'occupation': 'Admin'})
-    yield state
-    qtbot.waitUntil(lambda: QThreadPool.globalInstance().activeThreadCount() == 0, timeout=10000)
-    qapp.processEvents()
-    state.clear_user()
 
 
 def settle(qtbot, widget):
@@ -79,7 +68,8 @@ def test_stock_form_labels_rows_calendar_and_receiving(qapp, owner, qtbot, width
     screen.on_submit_intake()
     settle(qtbot, screen)
     assert not screen.txt_lot.text()
-    assert POSController().search_products('TestMed')[0][4] == 112
+    # Results now select individual lots, so total received stock spans both rows.
+    assert sum(row[4] for row in POSController().search_products('TestMed') if row[0] == 1) == 112
     qapp.setStyleSheet('')
     ThemeManager.set_theme('light', save=False)
 
@@ -111,8 +101,19 @@ def test_total_and_change_stay_with_checkout_and_customer_id_stays_internal(owne
     assert not scroll.isAncestorOf(screen.lbl_total)
     assert screen.lbl_total.parent() == screen.btn_checkout.parent()
     assert screen.lbl_total.isVisible()
-    screen.cust_search_data = [('CUST_internal_example', 'Ali', 'Khan', '', 'Town')]
-    screen.on_cust_table_double_clicked(0)
+    screen.txt_customer.setFocus()
+    screen.txt_customer.setText("Ali")
+    screen.cust_search_timer.stop()
+    screen._apply_customer_search("Ali", [
+        ("other", "Ali", "Shah", "", "Town"),
+        ("CUST_internal_example", "Ali", "Khan", "", "Town"),
+    ])
+    qtbot.keyClick(screen.txt_customer, Qt.Key_Down)
+    assert screen.cust_table.hasFocus()
+    qtbot.keyClick(screen.cust_table, Qt.Key_Down)
+    qtbot.keyClick(screen.cust_table, Qt.Key_Return)
+    assert screen.txt_search.hasFocus()
+    assert not screen.session.active_cart
     assert screen.txt_customer.text() == 'Ali Khan'
     assert screen.selected_customer_cnic == 'CUST_internal_example'
     settle(qtbot, screen)
@@ -203,7 +204,7 @@ def test_empty_accounts_and_preparation_routes(owner, qtbot, seeded_shop):
     credit = KhatooScreen(show_message_box=False)
     qtbot.addWidget(credit)
     settle(qtbot, credit)
-    assert 'No customer credit accounts yet' in credit.lbl_empty.text()
+    assert 'No customer dues yet' in credit.lbl_empty.text()
     window = MainWindow()
     qtbot.addWidget(window)
     window.router.register_screen_factory('inventory', lambda: InventoryScreen(show_message_box=False))
@@ -215,3 +216,27 @@ def test_empty_accounts_and_preparation_routes(owner, qtbot, seeded_shop):
     stock = window.router.currentWidget()
     assert stock.tabs.currentWidget() == stock.tab_intake
     settle(qtbot, stock)
+
+
+def test_payment_history_starts_with_selected_customer_and_can_show_everyone(qtbot, monkeypatch):
+    from ui.screens import khatoo_screen as ui
+
+    customers = [("CUST_one", "First customer"), ("CUST_two", "Second customer")]
+    counts = []
+    def history(limit, ref, offset):
+        return [(index, 1, 10, "Cash", "2026-11-19", "owner", "", name, "op", 0, key)
+                for index, (key, name) in enumerate(customers) if ref is None or ref == key]
+
+    def count(ref):
+        counts.append(ref)
+        return 2 if ref is None else 1
+
+    monkeypatch.setattr(ui._KHATOO_CONTROLLER, "payment_history", history)
+    monkeypatch.setattr(ui._KHATOO_CONTROLLER, "payment_count", count)
+    dialog = ui.CreditHistoryDialog(customer=customers[1])
+    qtbot.addWidget(dialog)
+    qtbot.waitUntil(lambda: dialog.table.rowCount() == 1)
+    assert dialog.table.item(0, 1).text() == "Second customer"
+    dialog.scope.setCurrentIndex(1)
+    qtbot.waitUntil(lambda: dialog.table.rowCount() == 2)
+    assert counts == ["CUST_two", None]

@@ -46,7 +46,7 @@ def test_inventory_uses_one_selected_product_action_and_lazy_intake():
     assert "Default Supplier" not in source
     assert '["Product", "Price", "In Stock", "Status"]' in source
     assert 'QPushButton("Add Supplier")' in source
-    assert 'self.btn_selected_stock = QPushButton("Add Stock")' in source
+    assert 'self.btn_selected_stock = QPushButton("Receive More Stock")' in source
     assert 'setCellWidget(row' not in source
     assert "catalog_search_timer" in source
     assert "_load_intake_data" in source
@@ -64,7 +64,7 @@ def test_cash_screen_does_not_expose_shift_or_movement_ids():
 
 def test_staff_settings_hide_employee_ids_and_use_selected_row_actions():
     source = read("ui/screens/settings_screen.py")
-    assert '["Username", "Staff Member", "Role"]' in source
+    assert '["Username", "Staff Member", "Role", "Status"]' in source
     assert 'QPushButton("Reset Selected Password")' in source
     assert "setCellWidget(row" not in source
     assert "At least 8 characters" in source

@@ -68,3 +68,54 @@ def cash_shift(seeded_shop, admin_emp_id):
     ok, session_id = open_session(admin_emp_id, 0)
     assert ok, session_id
     return session_id
+
+
+def _load_windows_ui_fonts():
+    """Give offscreen Qt on Windows the fonts a Windows desktop has.
+
+    Qt's offscreen platform on Windows looks for fonts only in its own fonts
+    folder, which PySide6 does not ship. With no fonts every character is a
+    square box as wide as the text is tall ("Rs. 1000000.00" measured 182 px,
+    14 characters of 13 px), so layout tests measured placeholder boxes
+    instead of Segoe UI.
+    """
+    from PySide6.QtGui import QFontDatabase
+    if sys.platform != 'win32' or QFontDatabase.families():
+        return
+    import glob
+    folder = os.path.join(os.environ.get('WINDIR', r'C:\Windows'), 'Fonts')
+    for pattern in ('segoeui*.ttf', 'segui*.ttf'):
+        for path in sorted(glob.glob(os.path.join(folder, pattern))):
+            QFontDatabase.addApplicationFont(path)
+
+
+@pytest.fixture
+def styled(qapp):
+    """The real theme manager, the app's Fusion style and real fonts; resets
+    theme, text size, stylesheet and style afterwards.
+
+    The app sets Fusion on every platform (ui/app/application.py), so layout
+    tests measure Fusion controls too, whatever the platform's default style.
+    """
+    from ui.theme.theme_manager import ThemeManager
+    _load_windows_ui_fonts()
+    previous_style = qapp.style().name()
+    qapp.setStyle('Fusion')
+    yield ThemeManager
+    ThemeManager.set_font_scale(1, save=False)
+    ThemeManager.set_theme('light', save=False)
+    qapp.setStyleSheet('')
+    qapp.setStyle(previous_style)
+
+
+@pytest.fixture
+def owner(qapp, seeded_shop, admin_emp_id, qtbot):
+    """The shop owner signed in on screen; waits for screen work before signing out."""
+    from PySide6.QtCore import QThreadPool
+    from ui.app.state.session_state import SessionState
+    state = SessionState.get_instance()
+    state.set_user({'id': admin_emp_id, 'username': 'admin', 'occupation': 'Admin'})
+    yield state
+    qtbot.waitUntil(lambda: QThreadPool.globalInstance().activeThreadCount() == 0, timeout=10000)
+    qapp.processEvents()
+    state.clear_user()

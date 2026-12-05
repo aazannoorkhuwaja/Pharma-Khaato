@@ -10,7 +10,6 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtCore import QDate, QTimer, Qt
 
-from ui.theme.tokens import ThemeTokens
 from ui.widgets.card import Card
 from ui.widgets.semantic_style import set_tone
 from ui.widgets.badge_pill import BadgePill
@@ -21,7 +20,7 @@ from ui.widgets.responsive import configure_dialog, flexible_side_panel
 from ui.app.async_tasks import AsyncTaskRunner
 
 from controllers.inventory_controller import InventoryController
-from controllers.inventory_controller import business_date
+from controllers.shop_clock import shop_qdate
 
 _INVENTORY_CONTROLLER = InventoryController()
 
@@ -438,7 +437,7 @@ class InventoryScreen(QWidget):
         self.catalog_search_timer.timeout.connect(self._run_catalog_filter)
         self.txt_catalog_search.textChanged.connect(self._queue_catalog_filter)
 
-        self.btn_selected_stock = QPushButton("Add Stock")
+        self.btn_selected_stock = QPushButton("Receive More Stock")
         self.btn_selected_stock.setEnabled(False)
         self.btn_selected_stock.setToolTip("Select a product first")
         self.btn_selected_stock.clicked.connect(self.quick_intake_selected)
@@ -578,14 +577,14 @@ class InventoryScreen(QWidget):
             month = self.cmb_expiry_precision.currentData() == "MONTH"
             form.setRowVisible(self.txt_expiry_month, month)
             form.setRowVisible(self.dt_expiry, not month)
-            today = QDate.currentDate()
+            today = shop_qdate()
             self.dt_expiry.calendarWidget().setCurrentPage(today.year(), today.month())
         self.cmb_expiry_precision.currentIndexChanged.connect(update_expiry_rows)
         update_expiry_rows()
 
         self.dt_mfg = QDateEdit()
         self.dt_mfg.setCalendarPopup(True)
-        self.dt_mfg.setDate(QDate.currentDate())
+        self.dt_mfg.setDate(shop_qdate())
         self.dt_mfg.setEnabled(False)
         self.chk_mfg_known = QCheckBox("Manufacture date is known")
         self.chk_mfg_known.toggled.connect(self.dt_mfg.setEnabled)
@@ -633,7 +632,7 @@ class InventoryScreen(QWidget):
         form_layout.addWidget(intake_scroll,1)
         form_layout.addSpacing(14)
 
-        self.btn_submit_intake = QPushButton("Add Stock")
+        self.btn_submit_intake = QPushButton("Receive More Stock")
         self.btn_submit_intake.setObjectName("primaryButton")
         self.btn_submit_intake.setMinimumHeight(44)
         self.btn_submit_intake.clicked.connect(self.on_submit_intake)
@@ -669,8 +668,8 @@ class InventoryScreen(QWidget):
         set_tone(near_label, "warning", "bold")
         layout.addWidget(near_label)
 
-        self.tbl_near_expiry = QTableWidget(0, 4)
-        self.tbl_near_expiry.setHorizontalHeaderLabels(["Product", "Supplier", "Qty", "Expiry"])
+        self.tbl_near_expiry = QTableWidget(0, 5)
+        self.tbl_near_expiry.setHorizontalHeaderLabels(["Product", "Supplier", "Expiring units", "Expiry", "Printed lot"])
         self.tbl_near_expiry.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
         self.tbl_near_expiry.horizontalHeader().setSectionResizeMode(1, QHeaderView.ResizeToContents)
         self.tbl_near_expiry.horizontalHeader().setSectionResizeMode(2, QHeaderView.ResizeToContents)
@@ -923,7 +922,8 @@ class InventoryScreen(QWidget):
         try:
             self.tbl_near_expiry.setRowCount(len(near_expiry))
             for row, item in enumerate(near_expiry):
-                _batch_id, product_name, supplier_name, quantity, expiry = item
+                _batch_id, product_name, supplier_name, quantity, expiry, *lot = item
+                self.tbl_near_expiry.setItem(row, 4, QTableWidgetItem(str(lot[0]) if lot and lot[0] else "Unrecorded"))
                 self.tbl_near_expiry.setItem(row, 0, QTableWidgetItem(str(product_name)))
                 self.tbl_near_expiry.setItem(row, 1, QTableWidgetItem(str(supplier_name)))
                 self.tbl_near_expiry.setItem(row, 2, QTableWidgetItem(str(quantity)))
@@ -1086,7 +1086,7 @@ class InventoryScreen(QWidget):
 
         manufacture_date = self.dt_mfg.date()
         expiry_date = self.dt_expiry.date()
-        today = QDate.fromString(business_date().isoformat(),"yyyy-MM-dd")
+        today = shop_qdate()
 
         if self.chk_mfg_known.isChecked() and manufacture_date > today:
             show_toast(self, "Manufacture date cannot be in the future.", ToastType.WARNING)

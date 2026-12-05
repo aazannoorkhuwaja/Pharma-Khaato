@@ -9,6 +9,7 @@ import sqlite3
 
 from core.db_engine import get_db, get_conn
 from core.logger import get_logger
+from core.runtime_context import remote_request
 
 logger = get_logger("PharmaKhaatoAuth")
 
@@ -51,9 +52,9 @@ def _record_failed_attempt(username: str) -> None:
             if row is None:
                 attempts = 1
                 cur.execute(
-                    "INSERT INTO Login_Lockout (username, failed_attempts, locked_until) "
-                    "VALUES (%s, 1, 0)",
-                    (username,),
+                    "INSERT INTO Login_Lockout (username, failed_attempts, locked_until, last_attempt) "
+                    "VALUES (%s, 1, 0, %s)",
+                    (username, now),
                 )
             else:
                 attempts = int(row[0]) + 1
@@ -61,9 +62,9 @@ def _record_failed_attempt(username: str) -> None:
                 if attempts >= _MAX_ATTEMPTS:
                     locked_until = now + _LOCKOUT_SECONDS
                 cur.execute(
-                    "UPDATE Login_Lockout SET failed_attempts = %s, locked_until = %s "
+                    "UPDATE Login_Lockout SET failed_attempts = %s, locked_until = %s, last_attempt = %s "
                     "WHERE username = %s",
-                    (attempts, locked_until, username),
+                    (attempts, locked_until, now, username),
                 )
     except sqlite3.Error as exc:
         logger.warning(f"Handled lockout persistence failure: {exc}")
@@ -97,8 +98,8 @@ def _prune_expired_lockouts() -> None:
     try:
         with get_db() as (conn, cur):
             cur.execute(
-                "DELETE FROM Login_Lockout WHERE locked_until > 0 AND locked_until < %s",
-                (cutoff,),
+                "DELETE FROM Login_Lockout WHERE last_attempt < %s AND locked_until < %s",
+                (cutoff, time.time()),
             )
     except sqlite3.Error as exc:
         logger.warning(f"Handled lockout prune failure: {exc}")
@@ -183,15 +184,33 @@ def has_registered_employees() -> bool:
         return bool(row and row[0] > 0)
 
 
-def login_user(username: str, password: str):
-    """Authenticate an employee with persistent brute-force lockout protection."""
+def _lockout_key(username: str, origin: str) -> str:
+    """Failed sign-ins from shop counters over the network get their own lock.
+
+    Otherwise anyone on the shop Wi-Fi could keep the owner locked out of the
+    main computer by sending five wrong passwords a minute. Usernames are
+    stripped, so they never start with the separator used here.
+    """
+    return username if origin == "local" else f"\x1e{origin}\x1e{username}"
+
+
+def login_user(username: str, password: str, *, origin: str = "local"):
+    """Authenticate an employee with persistent brute-force lockout protection.
+
+    Every password check made while serving a shop-network counter (sign-in,
+    discount approval, owner recovery) counts against the network lock,
+    whichever service asked for it.
+    """
+    if remote_request.get():
+        origin = "lan"
     username = str(username).strip()
+    lock_key = _lockout_key(username, origin)
     now = time.time()
     _prune_expired_lockouts()
 
     try:
         with get_db() as (conn, cur):
-            row = _lockout_get(cur, username)
+            row = _lockout_get(cur, lock_key)
     except sqlite3.Error as exc:
         logger.warning(f"Handled lockout read failure: {exc}")
         row = None
@@ -206,7 +225,7 @@ def login_user(username: str, password: str):
                 )
             try:
                 with get_db() as (conn, cur):
-                    _clear_failed_attempt(cur, username)
+                    _clear_failed_attempt(cur, lock_key)
             except sqlite3.Error as exc:
                 logger.warning(f"Handled lockout reset failure: {exc}")
 
@@ -218,18 +237,18 @@ def login_user(username: str, password: str):
         cur = conn.cursor()
         cur.execute(
             "SELECT Employee_id, First_name, Last_name, occupation, password "
-            "FROM Employee WHERE username = %s",
+            "FROM Employee WHERE username = %s AND is_active=1",
             (username,),
         )
         res = cur.fetchone()
 
         if not res:
-            _record_failed_attempt(username)
+            _record_failed_attempt(lock_key)
             return None
 
         emp_id, fname, lname, occupation, stored_pw = res
         if not _verify_password(password, stored_pw):
-            _record_failed_attempt(username)
+            _record_failed_attempt(lock_key)
             from core.audit_service import log_audit_event
             log_audit_event(
                 username,
@@ -240,7 +259,7 @@ def login_user(username: str, password: str):
 
         try:
             with get_db() as (conn2, cur2):
-                _clear_failed_attempt(cur2, username)
+                _clear_failed_attempt(cur2, lock_key)
         except sqlite3.Error as exc:
             logger.warning(f"Handled lockout clear failure: {exc}")
 
@@ -414,11 +433,11 @@ def change_password(
 
 
 def get_all_employees() -> list:
-    """Return (Employee_id, username, First_name, Last_name, occupation) rows."""
+    """Return (Employee_id, username, First_name, Last_name, occupation, is_active) rows."""
     try:
         with get_db() as (conn, cur):
             cur.execute(
-                "SELECT Employee_id, username, First_name, Last_name, occupation "
+                "SELECT Employee_id, username, First_name, Last_name, occupation, is_active "
                 "FROM Employee ORDER BY Employee_id ASC"
             )
             return cur.fetchall()
@@ -461,3 +480,84 @@ def update_employee_password(employee_id: int, new_password: str, actor_id: int 
     except Exception as exc:
         logger.error(f"Administrator password reset failed for employee {employee_id}: {exc}")
         return False, "Password could not be reset. Please try again."
+
+
+def set_employee_active(employee_id, active, actor_id=None):
+    """Revoke all LAN sessions atomically, retaining immutable staff history."""
+    allowed, message = _admin_actor(actor_id)
+    if not allowed:
+        return False, message
+    if not isinstance(active, bool):
+        return False, "Choose an active or inactive account state."
+    try:
+        employee_id = int(employee_id)
+        if employee_id == int(actor_id) and not active:
+            raise ValueError("You cannot deactivate your own signed-in account.")
+        with get_db(immediate=True) as (_, cur):
+            cur.execute("SELECT occupation,is_active FROM Employee WHERE Employee_id=%s", (employee_id,))
+            row = cur.fetchone()
+            if not row:
+                raise ValueError("Staff account was not found.")
+            if not active and str(row[0]).lower() in {'admin','administrator'}:
+                cur.execute("SELECT COUNT(*) FROM Employee WHERE is_active=1 AND lower(occupation) IN ('admin','administrator')")
+                if row[1] and cur.fetchone()[0] <= 1:
+                    raise ValueError("Keep at least one active administrator account.")
+            cur.execute("UPDATE Employee SET is_active=%s WHERE Employee_id=%s", (int(active),employee_id))
+            cur.execute("DELETE FROM Shop_Session WHERE employee_id=%s", (employee_id,))
+            cur.execute("DELETE FROM Manager_Approval WHERE manager_id=%s OR operator_id=%s", (employee_id, employee_id))
+            from core.business_time import business_now
+            cur.execute("INSERT INTO Audit_Log(timestamp,user_id,action,details) VALUES(%s,%s,'STAFF_ACCESS_CHANGED',%s)",
+                        (business_now().isoformat(),str(actor_id),f"Account {employee_id}; active={active}"))
+        from core.permission_service import clear_permission_cache
+        clear_permission_cache(employee_id)
+        return True, "Staff access updated. Existing shop sessions were revoked."
+    except (ValueError, TypeError) as exc:
+        return False, str(exc)
+
+
+def enroll_owner_recovery(username, password):
+    """Rotate an administrator's single-use code after password authentication."""
+    import secrets
+    user = login_user(username, password)
+    if not user or user[3] != "Admin":
+        return False, "Administrator sign-in required."
+    code = secrets.token_hex(20)
+    with get_db(immediate=True) as (_, cur):
+        cur.execute("SELECT password FROM Employee WHERE Employee_id=%s AND occupation='Admin' AND is_active=1", (user[0],))
+        row = cur.fetchone()
+        if not row or not _verify_password(password, row[0]):
+            return False, "Administrator sign-in required."
+        cur.execute("INSERT OR REPLACE INTO Owner_Access_Recovery(employee_id,code_digest) VALUES(%s,%s)",
+                    (user[0], hashlib.sha256(code.encode()).hexdigest()))
+        from core.business_time import business_now
+        cur.execute("INSERT INTO Audit_Log(timestamp,user_id,action,details) VALUES(%s,%s,'OWNER_CODE_ENROLLED','Offline recovery code rotated')",
+                    (business_now().isoformat(), str(user[0])))
+    return True, code
+
+
+def recover_owner_access(username, code, new_password):
+    valid, message = validate_new_password(new_password)
+    if not valid:
+        return False, message
+    denial = (False, "Recovery unavailable. Check your username and code, or try later.")
+    with get_db(immediate=True) as (_, cur):
+        cur.execute("SELECT e.Employee_id,r.code_digest,r.failed_attempts,r.retry_after FROM Employee e "
+                    "JOIN Owner_Access_Recovery r ON r.employee_id=e.Employee_id "
+                    "WHERE e.username=%s AND e.occupation='Admin' AND e.is_active=1", (username.strip(),))
+        row = cur.fetchone()
+        if not row or row[3] > time.time():
+            return denial
+        if not hmac.compare_digest(hashlib.sha256(code.strip().encode()).hexdigest(), row[1]):
+            attempts = row[2] + 1
+            cur.execute("UPDATE Owner_Access_Recovery SET failed_attempts=%s,retry_after=%s WHERE employee_id=%s",
+                        (attempts % 5, time.time()+60 if attempts >= 5 else 0, row[0]))
+            return denial
+        cur.execute("UPDATE Employee SET password=%s WHERE Employee_id=%s", (_hash_password(new_password), row[0]))
+        cur.execute("DELETE FROM Owner_Access_Recovery WHERE employee_id=%s", (row[0],))
+        cur.execute("DELETE FROM Shop_Session WHERE employee_id=%s", (row[0],))
+        for origin in ("local", "lan"):
+            _clear_failed_attempt(cur, _lockout_key(username.strip(), origin))
+        from core.business_time import business_now
+        cur.execute("INSERT INTO Audit_Log(timestamp,user_id,action,details) VALUES(%s,%s,'OWNER_ACCESS_RECOVERED','Single-use recovery code consumed')",
+                    (business_now().isoformat(), str(row[0])))
+    return True, "Password changed. Sign in and save a new recovery code."
