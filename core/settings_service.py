@@ -5,6 +5,11 @@ from config import PharmacySettings
 logger = get_logger("PharmaKhaatoSettings")
 
 
+# Visual and printer choices for one computer; not business rules, so not audited.
+_WORKSTATION_KEYS = {"theme_mode", "font_scale", "display_density", "preferred_printer",
+                     "receipt_auto_print", "printer_template", "automatic_update_checks"}
+
+
 class SettingsService:
     """Persistent administrative and regulatory settings."""
 
@@ -116,15 +121,17 @@ class SettingsService:
                     raise ValueError("Sales tax must be between 0 and 50 percent.")
                 settings_dict["default_tax_rate_format"] = "percent_v1"
                 settings_dict["tax_rate_review_required"] = "0"
-            with get_db() as (_conn, cur):
+            with get_db(immediate=True) as (_conn, cur):
+                changes = []
                 for key, value in settings_dict.items():
                     key = str(key)
                     value = str(value)
                     cur.execute(
-                        "SELECT setting_key FROM Pharmacy_Settings WHERE setting_key = %s",
+                        "SELECT setting_value FROM Pharmacy_Settings WHERE setting_key = %s",
                         (key,),
                     )
-                    if cur.fetchone():
+                    row = cur.fetchone()
+                    if row:
                         cur.execute(
                             "UPDATE Pharmacy_Settings SET setting_value = %s WHERE setting_key = %s",
                             (value, key),
@@ -134,6 +141,17 @@ class SettingsService:
                             "INSERT INTO Pharmacy_Settings (setting_key, setting_value) VALUES (%s, %s)",
                             (key, value),
                         )
+                    old = None if row is None else row[0]
+                    if key not in _WORKSTATION_KEYS and (old is None or str(old) != value):
+                        changes.append(f"{key}: {'(not set)' if old is None else old} -> {value}")
+                # Tax, discount and credit-limit changes alter every later bill, so the
+                # change is recorded in the same transaction as the new values.
+                if changes:
+                    from core.business_time import business_timestamp
+                    cur.execute(
+                        "INSERT INTO Audit_Log (timestamp, user_id, action, details) VALUES (%s, %s, %s, %s)",
+                        (business_timestamp(), str(actor_id), "SETTINGS_CHANGED", "; ".join(changes)[:2000]),
+                    )
             return True
         except Exception as exc:
             logger.error("Error saving settings batch: %s", exc)

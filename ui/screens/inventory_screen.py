@@ -251,6 +251,9 @@ class AddSupplierDialog(QDialog):
         buttons.addWidget(self.btn_cancel)
         buttons.addWidget(self.btn_save)
         layout.addLayout(buttons)
+        self._tasks = AsyncTaskRunner(self)
+        # One identity per dialog: a retry after a lost reply cannot add the supplier twice.
+        self._operation_id = uuid.uuid4().hex
 
     def on_save(self):
         name = self.txt_name.text().strip()
@@ -258,17 +261,26 @@ class AddSupplierDialog(QDialog):
         if not name:
             show_toast(self, "Enter the supplier name.", ToastType.WARNING)
             return
+        company = self.txt_company.text().strip() or name
+        operation_id = self._operation_id
+        self.btn_save.setEnabled(False)
+        self.btn_save.setText("Saving…")
 
-        ok, msg = _INVENTORY_CONTROLLER.register_supplier(
-            name,
-            phone,
-            self.txt_company.text().strip() or name,
+        def finished(result):
+            self.btn_save.setEnabled(True)
+            self.btn_save.setText("Save Supplier")
+            ok, msg = result
+            if ok:
+                show_toast(self, msg, ToastType.SUCCESS)
+                self.accept()
+            else:
+                QMessageBox.critical(self, "Could Not Save Supplier", msg)
+
+        self._tasks.run(
+            lambda: _INVENTORY_CONTROLLER.register_supplier(name, phone, company, operation_id=operation_id),
+            finished,
+            lambda _details: finished((False, "The supplier could not be saved. Check the connection and try again.")),
         )
-        if ok:
-            show_toast(self, msg, ToastType.SUCCESS)
-            self.accept()
-        else:
-            QMessageBox.critical(self, "Could Not Save Supplier", msg)
 
 
 class StockCorrectionDialog(QDialog):

@@ -7,6 +7,13 @@ from typing import Any
 
 from core.path_manager import PathManager
 from core.db_engine import get_conn
+from core.logger import get_logger
+
+logger = get_logger("PharmaKhaatoHealth")
+
+# The first issue is shown in the cashier's status bar. Raw exception text and
+# folder paths go to the log for support, never on screen.
+_FOLDER_ISSUE = "A data folder cannot be saved to. Open Settings → System & Recovery."
 
 
 class SystemHealthService:
@@ -36,10 +43,12 @@ class SystemHealthService:
                 os.makedirs(directory, exist_ok=True)
                 if not os.access(directory, os.W_OK):
                     all_writable = False
-                    results["issues"].append(f"Directory non-writable: {directory}")
+                    logger.warning("Data folder is not writable: %s", directory)
             except OSError as exc:
                 all_writable = False
-                results["issues"].append(f"Directory error ({directory}): {exc}")
+                logger.warning("Data folder could not be prepared (%s): %s", directory, exc)
+        if not all_writable:
+            results["issues"].append(_FOLDER_ISSUE)
         results["writable_directories"] = all_writable
 
         conn = None
@@ -52,18 +61,19 @@ class SystemHealthService:
                 row = cur.fetchone()
                 results["wal_enabled"] = bool(row and str(row[0]).lower() == "wal")
                 if not results["wal_enabled"]:
-                    results["issues"].append("SQLite WAL mode disabled")
+                    results["issues"].append("Shop records are not in safe-save mode. Restart Pharma Khaato; if this stays, contact support.")
 
                 cur.execute("PRAGMA quick_check;")
                 check = cur.fetchone()
                 results["db_integrity_ok"] = bool(check and str(check[0]).lower() == "ok")
                 if not results["db_integrity_ok"]:
-                    results["issues"].append("Database integrity check failed")
+                    results["issues"].append("Shop records failed their safety check. Open Settings → System & Recovery.")
             else:
                 results["wal_enabled"] = True
                 results["db_integrity_ok"] = True
         except Exception as exc:
-            results["issues"].append(f"Database error: {exc}")
+            logger.error("System check could not read the shop records: %s", exc)
+            results["issues"].append("Shop records could not be opened. Open Settings → System & Recovery.")
         finally:
             if conn is not None:
                 try:
@@ -84,7 +94,8 @@ class SystemHealthService:
                     "Less than 200 MB free space is available for data and backups"
                 )
         except OSError as exc:
-            results["issues"].append(f"Could not check available disk space: {exc}")
+            logger.warning("Free disk space could not be checked: %s", exc)
+            results["issues"].append("Free disk space could not be checked. Open Settings → System & Recovery.")
 
         try:
             snapshots = [os.path.getmtime(os.path.join(results["backups_dir"], name))

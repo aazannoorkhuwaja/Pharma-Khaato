@@ -1354,12 +1354,16 @@ class POSScreen(QWidget):
         self.chk_exact_cash.setChecked(received is None)
         self.spn_cash_received.setValue(float(received or 0))
         customer_id = draft.get("customer_id", "WALKIN")
+        selected = draft.get("selected_customer") if isinstance(draft.get("selected_customer"), dict) else {}
+        # Older holds kept only selected_customer. Never fall back to the customer's
+        # database key or CNIC: the cashier sees a name or a neutral label.
+        customer_name = str(draft.get("customer_name") or selected.get("name") or "").strip()
         self.txt_customer.blockSignals(True)
-        self.txt_customer.setText(draft.get("customer_name", "") if customer_id != "WALKIN" else "")
+        self.txt_customer.setText(customer_name if customer_id != "WALKIN" else "")
         self.txt_customer.blockSignals(False)
         self.selected_customer_cnic = customer_id if customer_id != "WALKIN" else None
         self.is_customer_verified = bool(self.selected_customer_cnic)
-        self.lbl_cust_status.setText(draft.get("customer_name") or (f"Customer {customer_id}" if self.selected_customer_cnic else "Walk-in customer"))
+        self.lbl_cust_status.setText(customer_name or ("Registered customer" if self.selected_customer_cnic else "Walk-in customer"))
         self.cust_table.hide()
         self.refresh_cart_display()
 

@@ -39,7 +39,8 @@ def _draft_payload(customer_id, cart, draft=None):
     payload = dict(draft or {})
     payload.update(customer_id=str(customer_id or "WALKIN"), cart=cart)
     return json.dumps({key: payload[key] for key in (
-        "customer_id", "cart", "selected_customer", "customer", "discount", "payment_method", "cash_received"
+        "customer_id", "customer_name", "cart", "selected_customer", "customer", "discount", "payment_method",
+        "cash_received"
     ) if key in payload}, separators=(",", ":"), allow_nan=False)
 
 
@@ -83,6 +84,16 @@ def hold_sale(customer_id, employee_id, cart, note="", *, draft=None):
         return False, "The sale could not be held. Please try again."
 
 
+# The seventh column is the customer's name for the held-sales list, so the
+# cashier never sees a database key or CNIC there.
+_HELD_SELECT = (
+    "SELECT h.id, h.hold_time, h.customer_id, h.employee_id, h.cart_json, h.note, "
+    "CASE WHEN h.customer_id = 'WALKIN' THEN '' ELSE COALESCE(NULLIF(TRIM(c.display_name), ''), "
+    "TRIM(COALESCE(c.first_name, '') || ' ' || COALESCE(c.last_name, '')), '') END "
+    "FROM Hold_Sales h LEFT JOIN Customers c ON c.id_card_number = h.customer_id "
+)
+
+
 def get_held_sales(employee_id=None, limit=100):
     """Return currently available holds, bounded for fast dialog loading."""
     _recover_stale_resumes_once()
@@ -100,16 +111,10 @@ def get_held_sales(employee_id=None, limit=100):
     try:
         with get_db(immediate=True) as (_conn, cur):
             if employee_id is None:
-                cur.execute(
-                    "SELECT id, hold_time, customer_id, employee_id, cart_json, note "
-                    "FROM Hold_Sales WHERE status = 'HELD' "
-                    "ORDER BY id DESC " + f"LIMIT {safe_limit}"
-                )
+                cur.execute(_HELD_SELECT + "WHERE h.status = 'HELD' ORDER BY h.id DESC " + f"LIMIT {safe_limit}")
             else:
                 cur.execute(
-                    "SELECT id, hold_time, customer_id, employee_id, cart_json, note "
-                    "FROM Hold_Sales WHERE status = 'HELD' AND employee_id = %s "
-                    "ORDER BY id DESC " + f"LIMIT {safe_limit}",
+                    _HELD_SELECT + "WHERE h.status = 'HELD' AND h.employee_id = %s ORDER BY h.id DESC " + f"LIMIT {safe_limit}",
                     (employee_id,),
                 )
             return cur.fetchall()

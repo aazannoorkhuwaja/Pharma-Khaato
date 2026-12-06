@@ -6,7 +6,10 @@ import threading
 from pathlib import Path
 from core.path_manager import PathManager
 
-KEYS = {'theme_mode', 'font_scale', 'preferred_printer', 'receipt_auto_print', 'printer_template', 'automatic_update_checks'}
+# Per-workstation choices. Display density is visual, like theme and text size,
+# so a counter keeps its own instead of changing the main computer's.
+KEYS = {'theme_mode', 'font_scale', 'display_density', 'preferred_printer', 'receipt_auto_print', 'printer_template',
+        'automatic_update_checks'}
 _LOCK = threading.RLock()
 
 

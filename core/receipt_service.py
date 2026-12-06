@@ -472,8 +472,10 @@ def _spool_result(receipt_text, printer_name, *, use_saved_printer=True):
         logger.info("Receipt sent to OS print spooler%s.", f" ({chosen})" if chosen else "")
         return True, ""
     except Exception as exc:
+        # The raw error names spooler sockets and driver internals; keep it in the log.
         logger.warning("Print spooler unavailable or printer not configured: %s", exc)
-        return False, f"The operating-system print service reported: {exc}"
+        return False, ("The computer's print service did not accept the receipt. "
+                       "Check that the printer is installed and turned on, then try again.")
 
 
 def create_receipt_snapshot(

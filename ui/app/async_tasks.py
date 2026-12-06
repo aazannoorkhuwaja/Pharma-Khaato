@@ -12,11 +12,16 @@ the newest result for that key is delivered to the UI.
 
 from __future__ import annotations
 
+import logging
 import traceback
 from collections.abc import Callable
 from typing import Any
 
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal, Slot
+
+# The application attaches the shop's log file to this name at startup
+# (ui/app/application.py), so this module needs no dependency on core.
+logger = logging.getLogger("PharmaKhaatoTasks")
 
 
 class _TaskSignals(QObject):
@@ -38,7 +43,10 @@ class _FunctionTask(QRunnable):
             try:
                 value = self.fn()
             except Exception:
-                self.signals.error.emit(traceback.format_exc())
+                details = traceback.format_exc()
+                # Screens replace this with a plain message, so keep the cause for support.
+                logger.error("Background task failed:\n%s", details)
+                self.signals.error.emit(details)
             else:
                 self.signals.result.emit(value)
             finally:
