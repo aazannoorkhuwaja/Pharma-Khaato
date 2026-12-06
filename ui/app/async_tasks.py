@@ -38,7 +38,11 @@ class _FunctionTask(QRunnable):
             try:
                 value = self.fn()
             except Exception:
-                self.signals.error.emit(traceback.format_exc())
+                details = traceback.format_exc()
+                # Screens replace this with a plain message, so keep the cause for support.
+                from core.logger import get_logger
+                get_logger("PharmaKhaatoTasks").error("Background task failed:\n%s", details)
+                self.signals.error.emit(details)
             else:
                 self.signals.result.emit(value)
             finally:

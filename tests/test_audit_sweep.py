@@ -180,3 +180,57 @@ def test_add_supplier_saves_off_the_ui_thread(qapp, qtbot, monkeypatch, seeded_s
     release.set()
     from PySide6.QtWidgets import QDialog
     qtbot.waitUntil(lambda: dialog.result() == QDialog.DialogCode.Accepted, timeout=5000)
+
+
+# --- A failed printer test explains itself without OS error text ------------
+
+def test_print_service_error_is_not_shown_raw(fresh_db, monkeypatch):
+    from core import receipt_service
+
+    def broken():
+        raise OSError("CUPS: client-error-not-found /var/run/cups/cups.sock")
+    monkeypatch.setattr(receipt_service, "available_printers", broken)
+    ok, detail = receipt_service.print_test_receipt("Counter Printer", detailed=True)
+    assert not ok
+    assert "cups" not in detail.lower() and "/var/run" not in detail
+    assert "printer" in detail.lower()
+
+
+def test_printer_test_failure_never_shows_a_traceback(qapp, qtbot, monkeypatch, fresh_db):
+    from PySide6.QtWidgets import QMessageBox
+    from ui.widgets import printer_setup_dialog
+    shown = []
+    monkeypatch.setattr(QMessageBox, "warning", lambda _parent, _title, text, *a, **k: shown.append(text))
+    dialog = printer_setup_dialog.PrinterSetupDialog()
+
+    def crash(*_args, **_kwargs):
+        raise RuntimeError("spooler exploded")
+    monkeypatch.setattr(dialog.controller, "print_test_receipt", crash)
+    dialog.print_test()
+    qtbot.waitUntil(lambda: bool(shown), timeout=5000)
+    assert "Traceback" not in shown[0] and "spooler exploded" not in shown[0]
+    assert dialog.btn_test.isEnabled()
+    dialog.deleteLater()
+
+
+def test_background_task_failure_is_logged_for_support(qapp, qtbot):
+    """Screens show a friendly message; the traceback must still reach the log."""
+    import logging
+    from ui.app.async_tasks import AsyncTaskRunner
+    records = []
+
+    class Keep(logging.Handler):
+        def emit(self, record):
+            records.append(self.format(record))
+    handler = Keep()
+    logging.getLogger("PharmaKhaatoTasks").addHandler(handler)
+    try:
+        errors = []
+
+        def fail():
+            raise ValueError("stock lookup failed")
+        AsyncTaskRunner().run(fail, lambda _value: None, errors.append)
+        qtbot.waitUntil(lambda: bool(errors), timeout=5000)
+        assert any("stock lookup failed" in text and "Traceback" in text for text in records)
+    finally:
+        logging.getLogger("PharmaKhaatoTasks").removeHandler(handler)

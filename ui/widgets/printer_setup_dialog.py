@@ -155,7 +155,7 @@ class PrinterSetupDialog(QDialog):
         self.tasks.run(
             lambda: self.controller.print_test_receipt(printer_name, self.receipt_template),
             complete,
-            lambda details: complete((False, str(details))),
+            lambda _details: complete((False, "The printer could not be reached. Check that it is installed and turned on.")),
         )
 
     def save_and_accept(self):
