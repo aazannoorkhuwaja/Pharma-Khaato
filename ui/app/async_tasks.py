@@ -18,6 +18,11 @@ from typing import Any
 
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal, Slot
 
+from core.logger import get_logger
+
+# Bound at import, like other modules, so the log stays in the shop's own data folder.
+logger = get_logger("PharmaKhaatoTasks")
+
 
 class _TaskSignals(QObject):
     result = Signal(object)
@@ -40,8 +45,7 @@ class _FunctionTask(QRunnable):
             except Exception:
                 details = traceback.format_exc()
                 # Screens replace this with a plain message, so keep the cause for support.
-                from core.logger import get_logger
-                get_logger("PharmaKhaatoTasks").error("Background task failed:\n%s", details)
+                logger.error("Background task failed:\n%s", details)
                 self.signals.error.emit(details)
             else:
                 self.signals.result.emit(value)
