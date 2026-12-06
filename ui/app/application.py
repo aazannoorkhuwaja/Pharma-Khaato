@@ -241,26 +241,8 @@ def run_app():
     startup_tasks = AsyncTaskRunner(window)
     window._startup_tasks = startup_tasks
 
-    window._health_issue = ""
-    window._backup_issue = ""
-    def show_runtime_status():
-        issue = window._health_issue or window._backup_issue
-        user = window.current_user or {}
-        window.status_bar.showMessage(f"Signed in: {user.get('username', '')} • " + (issue or "Ready"))
-
-    def apply_health(health):
-        issues = health.get("issues") or []
-        healthy = health.get("db_connected") and health.get("db_integrity_ok") and not issues
-        window._health_issue = "" if healthy else (str(issues[0]) if issues else "System needs attention. Open Settings → System & Recovery.")
-        show_runtime_status()
-
-    startup_tasks.run(
-        app_controller.health,
-        apply_health,
-        lambda _details: window.status_bar.showMessage(
-            f"Signed in: {current_user.get('username')} • System check unavailable"
-        ),
-    )
+    runtime_status = start_runtime_status(window, app_controller, startup_tasks)
+    show_runtime_status = runtime_status.show
 
     def backup_finished(result):
         window._backup_in_progress = False
@@ -287,14 +269,57 @@ def run_app():
     window._backup_timer.setInterval(60_000)
     window._backup_timer.timeout.connect(check_backup)
     window._backup_timer.start()
-    window._health_timer = QTimer(window)
-    window._health_timer.setInterval(300_000)
-    window._health_timer.timeout.connect(lambda: startup_tasks.run(app_controller.health, apply_health))
-    window._health_timer.start()
 
     result = app.exec()
     dispose_top_level_windows(app)
     return result
+
+
+class RuntimeStatus:
+    """The status bar's system and backup state, refreshed by a periodic check.
+
+    A failed check (for example a shop-network counter that lost the main
+    computer) is shown as "System check unavailable" instead of leaving the
+    last "Ready" on screen.
+    """
+
+    UNAVAILABLE = "System check unavailable"
+
+    def __init__(self, window, app_controller, tasks, health_interval_ms=300_000):
+        self.window, self.app_controller, self.tasks = window, app_controller, tasks
+        window._health_issue = ""
+        window._backup_issue = ""
+        window._health_timer = QTimer(window)
+        window._health_timer.setInterval(health_interval_ms)
+        window._health_timer.timeout.connect(self.run_health_check)
+        window._health_timer.start()
+
+    def show(self):
+        window = self.window
+        issue = window._health_issue or window._backup_issue
+        user = window.current_user or {}
+        window.status_bar.showMessage(f"Signed in: {user.get('username', '')} • " + (issue or "Ready"))
+
+    def apply_health(self, health):
+        issues = health.get("issues") or []
+        healthy = health.get("db_connected") and health.get("db_integrity_ok") and not issues
+        self.window._health_issue = "" if healthy else (
+            str(issues[0]) if issues else "System needs attention. Open Settings → System & Recovery.")
+        self.show()
+
+    def health_unavailable(self, _details=None):
+        self.window._health_issue = self.UNAVAILABLE
+        self.show()
+
+    def run_health_check(self):
+        self.tasks.run(self.app_controller.health, self.apply_health, self.health_unavailable)
+
+
+def start_runtime_status(window, app_controller, tasks, health_interval_ms=300_000):
+    """Run the system check now and on a timer; returns the RuntimeStatus."""
+    status = RuntimeStatus(window, app_controller, tasks, health_interval_ms)
+    status.run_health_check()
+    return status
 
 
 def dispose_top_level_windows(app, worker_wait_ms=5000):

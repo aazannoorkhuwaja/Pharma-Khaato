@@ -136,7 +136,8 @@ class RecallSaleDialog(QDialog):
 
         self.held_ids = []
         for row, item in enumerate(held_sales):
-            hold_id, held_at, customer_id, _employee_id, cart_json, _note = item
+            hold_id, held_at, customer_id, _employee_id, cart_json, _note = item[:6]
+            customer_name = str(item[6]).strip() if len(item) > 6 and item[6] else ""
             self.held_ids.append(hold_id)
             try:
                 cart_data = json.loads(cart_json)
@@ -146,7 +147,8 @@ class RecallSaleDialog(QDialog):
                 item_count = 0
                 total = 0.0
 
-            customer_text = "Walk-in customer" if str(customer_id) == "WALKIN" else str(customer_id)
+            customer_text = ("Walk-in customer" if str(customer_id) == "WALKIN"
+                             else customer_name or "Registered customer")
             self.table.setItem(row, 0, QTableWidgetItem(str(held_at)))
             self.table.setItem(row, 1, QTableWidgetItem(customer_text))
             self.table.setItem(row, 2, QTableWidgetItem(str(item_count)))
