@@ -131,3 +131,52 @@ def test_periodic_health_check_failure_is_shown(qapp, qtbot):
     qtbot.waitUntil(lambda: "Ready" not in window.status_bar.currentMessage(), timeout=5000)
     assert "System check unavailable" in window.status_bar.currentMessage()
     window.deleteLater()
+
+
+# --- Display density is a counter preference, like theme and text size ------
+
+def test_counter_keeps_display_density_locally(fresh_db):
+    from models.remote import RemoteModel
+
+    class Client:
+        terminal_id = "counter-2"
+        def call(self, *args, **kwargs):
+            raise AssertionError(f"display density must not go to the main computer: {args}")
+
+    settings = RemoteModel("SettingsModel", Client())
+    settings.update({"theme_mode": "dark", "font_scale": "1.1", "display_density": "compact"})
+    assert settings.get("display_density", "standard") == "compact"
+    assert settings.get_many(["display_density"], {"display_density": "standard"}) == {"display_density": "compact"}
+
+
+def test_workstation_preferences_are_not_business_audit_events(seeded_shop, admin_emp_id):
+    from core.settings_service import SettingsService
+    assert SettingsService.update_settings({"theme_mode": "dark", "font_scale": "1.1", "display_density": "compact"},
+                                           actor_id=admin_emp_id)
+    assert _audit_rows(seeded_shop, "SETTINGS_CHANGED") == []
+
+
+# --- Saving a supplier never freezes the window ------------------------------
+
+def test_add_supplier_saves_off_the_ui_thread(qapp, qtbot, monkeypatch, seeded_shop, owner):
+    import threading
+    from ui.screens import inventory_screen
+    release = threading.Event()
+    seen = {}
+
+    def slow_register(*args, **kwargs):
+        seen["thread"] = threading.current_thread() is threading.main_thread()
+        seen["operation_id"] = kwargs.get("operation_id")
+        release.wait(5)
+        return True, "Supplier saved."
+    monkeypatch.setattr(inventory_screen._INVENTORY_CONTROLLER, "register_supplier", slow_register)
+    dialog = inventory_screen.AddSupplierDialog()
+    dialog.txt_name.setText("Lahore Medical Traders")
+    dialog.on_save()
+    assert not dialog.btn_save.isEnabled()
+    qtbot.waitUntil(lambda: "thread" in seen, timeout=3000)
+    assert seen["thread"] is False
+    assert seen["operation_id"]
+    release.set()
+    from PySide6.QtWidgets import QDialog
+    qtbot.waitUntil(lambda: dialog.result() == QDialog.DialogCode.Accepted, timeout=5000)

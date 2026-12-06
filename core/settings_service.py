@@ -5,6 +5,11 @@ from config import PharmacySettings
 logger = get_logger("PharmaKhaatoSettings")
 
 
+# Visual and printer choices for one computer; not business rules, so not audited.
+_WORKSTATION_KEYS = {"theme_mode", "font_scale", "display_density", "preferred_printer",
+                     "receipt_auto_print", "printer_template", "automatic_update_checks"}
+
+
 class SettingsService:
     """Persistent administrative and regulatory settings."""
 
@@ -137,7 +142,7 @@ class SettingsService:
                             (key, value),
                         )
                     old = None if row is None else row[0]
-                    if old is None or str(old) != value:
+                    if key not in _WORKSTATION_KEYS and (old is None or str(old) != value):
                         changes.append(f"{key}: {'(not set)' if old is None else old} -> {value}")
                 # Tax, discount and credit-limit changes alter every later bill, so the
                 # change is recorded in the same transaction as the new values.
