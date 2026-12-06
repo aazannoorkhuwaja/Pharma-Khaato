@@ -12,16 +12,16 @@ the newest result for that key is delivered to the UI.
 
 from __future__ import annotations
 
+import logging
 import traceback
 from collections.abc import Callable
 from typing import Any
 
 from PySide6.QtCore import QObject, QRunnable, QThreadPool, Signal, Slot
 
-from core.logger import get_logger
-
-# Bound at import, like other modules, so the log stays in the shop's own data folder.
-logger = get_logger("PharmaKhaatoTasks")
+# The application attaches the shop's log file to this name at startup
+# (ui/app/application.py), so this module needs no dependency on core.
+logger = logging.getLogger("PharmaKhaatoTasks")
 
 
 class _TaskSignals(QObject):

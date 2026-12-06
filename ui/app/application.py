@@ -20,6 +20,8 @@ from ui.screens.login_screen import LoginDialog
 from ui.screens.pos_screen import POSScreen
 
 logger = get_logger("PharmaKhaatoApplication")
+# Background-task failures (ui/app/async_tasks.py) go to the same shop log.
+get_logger("PharmaKhaatoTasks")
 
 
 def _inventory_screen():

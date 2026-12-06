@@ -234,3 +234,11 @@ def test_background_task_failure_is_logged_for_support(qapp, qtbot):
         assert any("stock lookup failed" in text and "Traceback" in text for text in records)
     finally:
         logging.getLogger("PharmaKhaatoTasks").removeHandler(handler)
+
+
+def test_background_task_failures_reach_the_shop_log_file():
+    import logging
+    from logging.handlers import RotatingFileHandler
+    import ui.app.application  # noqa: F401  attaches the log file at startup
+    handlers = logging.getLogger("PharmaKhaatoTasks").handlers
+    assert any(isinstance(handler, RotatingFileHandler) for handler in handlers)
